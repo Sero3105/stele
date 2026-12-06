@@ -28,9 +28,7 @@ PAGES = [("scan_clean300_it.pdf", 1), ("scan_noisy150_it.pdf", 1), ("scan_noisy1
 CONFIGS = [
     ("paddleocr-vl", "layout", 1), ("paddleocr-vl-4bit", "layout", 1), ("paddleocr-vl-4bit", "layout", 4),
     ("paddleocr-vl-4bit", "layout", 8),
-    ("glm-ocr", "layout", 1), ("glm-ocr-8bit", "layout", 1), ("glm-ocr-4bit", "layout", 1),
-    ("glm-ocr-4bit", "layout", 8),
-    ("glm-ocr-4bit", "page", 1), ("glm-ocr-8bit", "page", 1),
+    ("ovisocr3-4bit", "page", 1),
 ]
 
 
@@ -61,7 +59,7 @@ def worker(key: str, mode: str, batch: int, out: Path, max_side: int | None = No
         else:
             p = DATA / f
         images.append(Image.open(p).convert("RGB"))
-    eng = VlmEngine(key, "glm" if key.startswith("glm") else "paddle", mode,
+    eng = VlmEngine(key, "ovis" if key.startswith("ovis") else "paddle", mode,
                     EngineResources(4000, 2000, 1), max_side=max_side)
     base = footprint()
     t = time.perf_counter()
@@ -85,7 +83,7 @@ def main() -> None:
         return
     OUT.mkdir(exist_ok=True)
     configs = CONFIGS
-    if len(sys.argv) > 1:  # e.g. glm-ocr-4bit:page:1:1280
+    if len(sys.argv) > 1:  # e.g. ovisocr3-4bit:page:1:1280
         configs = [tuple(c.split(":")) for c in sys.argv[1:]]
     for key, mode, batch, *side in configs:
         side = side[0] if side else "0"

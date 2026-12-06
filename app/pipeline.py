@@ -40,11 +40,10 @@ from app.checkpoint import Checkpoint, atomic_write
 from app.engines.base import PageOutput
 from app.engines.docling_engine import DoclingEngine, formula_boxes, page_outputs
 from app.engines.vision_engine import VisionEngine
-from app.engines.vlm_engine import VlmEngine, transfer_headings
+from app.engines.vlm_engine import VlmEngine
 from app.office import pptx_notes, xlsx_details
 from app.quality import misspelled_ratio, text_quality
 from app.resources import EngineResources
-from app.tables import restore_tables
 
 log = logging.getLogger(__name__)
 
@@ -56,14 +55,15 @@ DOCLING = DoclingEngine("ocrmac", EngineResources(model_memory_mb=1000, estimate
 VISION = VisionEngine()
 PADDLE = VlmEngine("paddleocr-vl-4bit", "paddle", "layout",
                    EngineResources(model_memory_mb=1400, estimated_working_memory_mb=1500, max_parallel_jobs=1))
-# Whole page downscaled to 1024 px: 1.9 s/page instead of 13.4 at full size, and the lowest CER
-# of all engines on degraded scans — the right last resort (REPORT.md).
-GLM = VlmEngine("glm-ocr-4bit", "glm", "page",
-                EngineResources(model_memory_mb=1600, estimated_working_memory_mb=1400, max_parallel_jobs=1),
-                max_side=1024)
-ENGINES = {router.DOCLING: DOCLING, router.VISION: VISION, router.PADDLE: PADDLE, router.GLM: GLM}
+# Whole page at 1600 px: ~2.2 s/page, the lowest CER of all engines on every scan, with tables,
+# headings and formulas in one pass (REPORT.md, section 8). PaddleOCR-VL stays for the second
+# opinion, chart data and formula crops of digital PDFs.
+OVIS = VlmEngine("ovisocr3-4bit", "ovis", "page",
+                 EngineResources(model_memory_mb=1400, estimated_working_memory_mb=2300, max_parallel_jobs=1),
+                 max_side=1600)
+ENGINES = {router.DOCLING: DOCLING, router.VISION: VISION, router.PADDLE: PADDLE, router.OVIS: OVIS}
 # If an engine isn't installed (models not downloaded, helper not built) use the next best one.
-FALLBACK = {router.VISION: router.DOCLING, router.PADDLE: router.GLM, router.GLM: router.PADDLE}
+FALLBACK = {router.VISION: router.DOCLING, router.OVIS: router.PADDLE, router.PADDLE: router.OVIS}
 
 VISION_CHUNK = 8   # pages per Vision helper call; chunks run in parallel up to VISION's max_parallel
 VLM_GROUP = 4      # pages per VLM lease (the model stays loaded across them)
@@ -94,7 +94,7 @@ class Context:
     rag: bool = False                   # page markers in the Markdown + chunks.jsonl
     split: bool = False                 # one note per chapter + an index note linking them
     pages: str = ""                     # PDFs: only these pages ("1-5, 8"); empty = all
-    # Asked by the user ("so-so"/"improve"): {"pages": [n, ...] or [] for all, "engine": "next" | "glm"}.
+    # Asked by the user ("so-so"/"improve"): {"pages": [n, ...] or [] for all, "engine": "next"}.
     # Pages are re-read with a stronger engine than the ones already tried; the rest comes from checkpoints.
     recheck: dict | None = None
     rechecked: int = 0
@@ -369,14 +369,14 @@ def convert_pdf(pdf: Path, info: FileInfo, ctx: Context, tmp: Path, assets: Path
         return run_docling(pages) if key == router.DOCLING else run_ocr(key, pages)
 
     # 1. First pass, engine by engine (cheapest first so results/progress arrive early).
-    for key in (router.DOCLING, router.VISION, router.PADDLE):
+    for key in (router.DOCLING, router.VISION, router.OVIS):
         got = run(key, [n for n, e in plan.items() if e == key])
         results.update(got)
         for n in got:
             tried.setdefault(n, set()).add(key)
         report("verifica qualità")
 
-    # 2. Escalation waves: Vision -> PaddleOCR-VL -> GLM-OCR, each page at most once per engine.
+    # 2. Escalation waves: Vision -> OvisOCR3 -> PaddleOCR-VL, each page at most once per engine.
     #    Each page keeps exactly one result: the better of old and new (never both).
     #    A recheck asked by the user goes first, as a wave of its own.
     forced = _recheck_plan(ctx.recheck, results, tried, avail) if ctx.recheck else {}
@@ -404,12 +404,6 @@ def convert_pdf(pdf: Path, info: FileInfo, ctx: Context, tmp: Path, assets: Path
             for n, new in run(key, pages).items():
                 tried[n].add(key)
                 old = results[n]
-                if key == router.GLM and old.data.get("blocks"):
-                    # GLM page mode is plain text: keep the layout model's table structure and headings.
-                    new.markdown, notes = restore_tables(new.markdown, old.data["blocks"])
-                    new.markdown = transfer_headings(new.markdown, old.data["blocks"])
-                    new.data["table_notes"] = notes
-                    new.data["blocks"] = old.data["blocks"]
                 new.data["escalated_from"] = {"engine": old.engine, "reason": reasons[n],
                                               "misspelled": old.data.get("misspelled")}
                 if router.better(_metrics(old), _metrics(new), reasons[n]):
@@ -421,18 +415,18 @@ def convert_pdf(pdf: Path, info: FileInfo, ctx: Context, tmp: Path, assets: Path
     return [results[n] for n in sorted(results)]
 
 
-_STRONGER = {router.DOCLING: router.PADDLE, router.VISION: router.PADDLE, router.PADDLE: router.GLM}
+_STRONGER = {router.DOCLING: router.OVIS, router.VISION: router.OVIS, router.OVIS: router.PADDLE}
 
 
 def _recheck_plan(recheck: dict, results: dict[int, PageOutput], tried: dict[int, set[str]],
                   avail: dict[str, str | None]) -> dict[str, list[int]]:
     """{engine: pages} for a recheck the user asked for: each page goes to the next stronger
-    engine it hasn't been read with yet ("glm": straight to GLM-OCR, the last resort)."""
+    engine it hasn't been read with yet."""
     plan: dict[str, list[int]] = {}
     for n in sorted(set(recheck.get("pages") or results) & set(results)):
         if results[n].engine == BLANK:
             continue
-        key = router.GLM if recheck.get("engine") == "glm" else _STRONGER.get(_key(results[n].engine))
+        key = _STRONGER.get(_key(results[n].engine))
         while key and (not avail.get(key) or avail[key] in tried[n]):  # missing engine: its fallback
             key = _STRONGER.get(key)
         if key:
@@ -449,7 +443,7 @@ def _key(engine_name: str) -> str:
     for key, eng in ENGINES.items():
         if eng.name == engine_name:
             return key
-    return router.GLM  # blank pages: nothing to escalate
+    return router.PADDLE  # blank pages, engines no longer installed: nothing to escalate
 
 
 # --------------------------------------------------------------------------- charts

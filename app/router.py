@@ -4,10 +4,11 @@ Pure functions (no I/O) so the policy is unit-tested on its own. Thresholds come
 benchmarks/REPORT.md, not from engine confidences: Docling's ocr_score was 1.0 on a
 page whose real CER was 20%.
 
-Chain for scanned pages (auto):  Apple Vision  ->  PaddleOCR-VL (layout)  ->  GLM-OCR
+Chain for scanned pages (auto):  Apple Vision  ->  OvisOCR3  ->  PaddleOCR-VL (layout)
   - Vision (~0.4 s/page, no weights) handles simple text pages.
-  - Pages Vision shows to be complex (tables, formulas) or that it read badly go to PaddleOCR-VL.
-  - Pages still bad after PaddleOCR-VL (heavily degraded scans) get GLM-OCR as last resort.
+  - Pages Vision shows to be complex (tables, formulas) or that it read badly go to OvisOCR3,
+    the most accurate engine measured (REPORT.md, section 8).
+  - Pages still bad after OvisOCR3 get a second opinion from PaddleOCR-VL; the better reading stays.
 Digital pages never get OCR: Docling reads the exact text layer.
 """
 
@@ -20,8 +21,8 @@ MODES = (AUTO, FAST, ADVANCED)
 
 DOCLING = "docling"   # text layer + layout + TableFormer (+ OcrMac on bitmap regions)
 VISION = "vision"     # Apple Vision helper
-PADDLE = "paddle"     # PaddleOCR-VL 1.6, PP-DocLayoutV3 + per-block recognition (MLX)
-GLM = "glm"           # GLM-OCR (MLX), fallback for pages the others read badly
+OVIS = "ovis"         # OvisOCR3 (MLX), whole page to Markdown: tables, formulas, hard scans
+PADDLE = "paddle"     # PaddleOCR-VL 1.6, PP-DocLayoutV3 + per-block recognition (MLX): second opinion
 
 # Calibrated on benchmark outputs (REPORT.md): good pages have <=0.8% misspelled words,
 # poor OCR 2.7-13%. text_quality catches junk characters and VLM repetition loops.
@@ -44,7 +45,7 @@ def first_engine(page_kind: str, mode: str) -> str:
     """Engine for the first pass over a page."""
     if page_kind in ("digital", "hybrid", "blank"):
         return DOCLING  # the text layer is exact; OCR could only make it worse
-    return PADDLE if mode == ADVANCED else VISION
+    return OVIS if mode == ADVANCED else VISION
 
 
 def looks_mathematical(md: str) -> bool:
@@ -72,32 +73,32 @@ def escalation(page_kind: str, mode: str, engine: str, markdown: str, quality: f
     Blank pages never get here (the pipeline filters them by ink coverage before any OCR).
     """
     empty = not markdown.strip()
-    if engine == GLM:
+    if engine == PADDLE:
         return None
     if mode == FAST:
         # Fast never loads a VLM; a Vision page that came back empty/garbled falls back to Docling + OcrMac.
         if engine == VISION and (empty or bad_text(quality, 0.0, words)):
             return DOCLING, "testo OCR scarso"
         return None
-    if engine == PADDLE:
-        reason = bad_text(quality, misspelled, words)  # empty Paddle output (e.g. a photo page) stays
-        return (GLM, reason) if reason else None
+    if engine == OVIS:
+        reason = bad_text(quality, misspelled, words)  # empty output (e.g. a photo page) stays
+        return (PADDLE, reason) if reason else None
     if engine == DOCLING:
         if FORMULA_MARK in markdown:
-            return PADDLE, FORMULAS_UNDECODED
+            return OVIS, FORMULAS_UNDECODED
         if page_kind == "digital":
-            return (PADDLE, "strato di testo PDF corrotto") if bad_text(quality, 0.0, words) else None
+            return (OVIS, "strato di testo PDF corrotto") if bad_text(quality, 0.0, words) else None
         reason = bad_text(quality, misspelled, words)  # scanned/hybrid pages OCRed by Docling + OcrMac
-        return (PADDLE, reason) if reason else None
+        return (OVIS, reason) if reason else None
     # Vision (first pass on scanned pages in AUTO)
     if empty:
-        return PADDLE, "nessun testo riconosciuto"
+        return OVIS, "nessun testo riconosciuto"
     if tables:
-        return PADDLE, TABLES
+        return OVIS, TABLES
     if looks_mathematical(markdown):
-        return PADDLE, FORMULAS
+        return OVIS, FORMULAS
     reason = bad_text(quality, misspelled, words)
-    return (PADDLE, reason) if reason else None
+    return (OVIS, reason) if reason else None
 
 
 def better(old: dict, new: dict, reason: str = "") -> bool:

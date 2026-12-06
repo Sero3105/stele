@@ -44,19 +44,18 @@ REGISTRY: dict[str, ModelSpec] = {
         ModelSpec("pp-doclayout-v3", "PaddlePaddle/PP-DocLayoutV3_safetensors", "e4f489dc536556fc1be02b973ba06756e0d4a2ac",
                   "mlx-vlm (Metal)", "safetensors fp32 -> MLX fp32", "Apache-2.0", "Layout + ordine di lettura per PaddleOCR-VL",
                   convert_to="mlx/pp-doclayout-v3"),
-        ModelSpec("glm-ocr-4bit", "mlx-community/GLM-OCR-4bit", "97f587506984cc92fa69b2694b4128e53db6b081",
-                  "mlx-vlm (Metal)", "MLX 4-bit", "MIT", "Fallback per pagine difficili (pagina intera, 1024 px)"),
+        # No official MLX build: converted locally to 4-bit from the pinned original, which is then deleted.
+        ModelSpec("ovisocr3-4bit", "ATH-MaaS/OvisOCR3", "5b252386ba615bd464a5a26597560eaba87dae5c",
+                  "mlx-vlm (Metal)", "safetensors bf16 -> MLX 4-bit", "Apache-2.0",
+                  "Fallback per pagine difficili (pagina intera, 1600 px)", convert_to="mlx/ovisocr3-4bit"),
         ModelSpec("docling-layout", "docling-project/docling-layout-heron", "8f39ad3c0b4c58e9c2d2c84a38465abf757272d8",
                   "docling (torch/MPS)", "safetensors", "Apache-2.0", "Docling: analisi layout"),
         ModelSpec("docling-tableformer", "docling-project/docling-models", "v2.3.0",
                   "docling (torch/MPS)", "safetensors", "Apache-2.0", "Docling: struttura tabelle"),
-        # Benchmark candidates that lost (REPORT.md): same quality, slower and bigger.
+        # Benchmark candidates that lost (REPORT.md): same quality, slower and bigger. GLM-OCR was
+        # replaced by OvisOCR3 (REPORT.md, section 8) and is no longer in the registry: prune deletes it.
         ModelSpec("paddleocr-vl", "PaddlePaddle/PaddleOCR-VL-1.6", "c5630abae1d940eafe0697512a0325494b02ab42",
                   "mlx-vlm (Metal)", "safetensors bf16", "Apache-2.0", "candidato benchmark", candidate=True),
-        ModelSpec("glm-ocr", "mlx-community/GLM-OCR-bf16", "24f15402e83baa0a80eeeaecf5480e172abc6f2e",
-                  "mlx-vlm (Metal)", "MLX bf16", "MIT", "candidato benchmark", candidate=True),
-        ModelSpec("glm-ocr-8bit", "mlx-community/GLM-OCR-8bit", "350a346bea43468bcd202abb833f7d32e9a17237",
-                  "mlx-vlm (Metal)", "MLX 8-bit", "MIT", "candidato benchmark", candidate=True),
     ]
 }
 DEFAULT_KEYS = [k for k, s in REGISTRY.items() if not s.candidate]
@@ -151,9 +150,16 @@ def download(keys: list[str]) -> None:
             sys.exit(f"[abort] {key}: needs {need / config.GB:.2f} GB, only {free / config.GB:.2f} GB free")
         print(f"[get ] {key}: {spec.repo}@{info.sha[:8]} ({need / config.GB:.2f} GB)")
         path = Path(snapshot_download(spec.repo, revision=info.sha))
-        if spec.convert_to:
+        if key == "pp-doclayout-v3":
             from mlx_vlm.models.pp_doclayout_v3.convert import convert
             convert(str(path), str(config.MODELS_DIR / spec.convert_to), dtype="float32")
+        elif spec.convert_to:
+            from mlx_vlm.convert import convert
+            out = config.MODELS_DIR / spec.convert_to
+            shutil.rmtree(out, ignore_errors=True)  # mlx-vlm refuses to write into an existing dir
+            convert(str(path), str(out), quantize=True, q_bits=4)
+            shutil.rmtree(_repo_dir(spec.repo))  # only the 4-bit build is used: don't keep the original
+            _drop_unreferenced_blobs(dry_run=False)  # its weights live in the shared blob store
     if any(k.startswith("docling-") for k in keys):
         print("[get ] docling layout + tableformer")
         # Docling asks for the layout model at "main": fetch the pinned revisions, point "main" at
@@ -190,8 +196,12 @@ def prune(dry_run: bool) -> None:
                 print(f"[{'would remove' if dry_run else 'remove'}] {repo.name}@{snap.name[:8]}")
                 if not dry_run:
                     shutil.rmtree(snap)
-    # Drop blobs (per-repo or the hub-wide shared store) that no snapshot points to anymore.
-    # A shared blob is "<hash>" plus "<hash>.lock"/"<hash>.refs": keep or delete them together.
+    _drop_unreferenced_blobs(dry_run)
+
+
+def _drop_unreferenced_blobs(dry_run: bool) -> None:
+    """Delete blobs (per-repo or the hub-wide shared store) that no snapshot points to anymore.
+    A shared blob is "<hash>" plus "<hash>.lock"/"<hash>.refs": keep or delete them together."""
     used = {os.path.realpath(f) for f in _hub_dir().glob("models--*/snapshots/**/*") if f.is_symlink()}
     groups: dict[str, list[Path]] = {}
     for f in [*_hub_dir().glob("models--*/blobs/*"), *_hub_dir().glob("blobs/*/*")]:

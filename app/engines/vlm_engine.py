@@ -1,10 +1,10 @@
-"""Advanced OCR with document VLMs on MLX (Metal): GLM-OCR and PaddleOCR-VL.
+"""Advanced OCR with document VLMs on MLX (Metal): OvisOCR3 and PaddleOCR-VL.
 
 Two modes, both measured in benchmarks/REPORT.md:
   page   — the whole page image goes to the VLM with a "document to Markdown" prompt.
   layout — PP-DocLayoutV3 (MLX) finds blocks + reading order, each block is cropped and
            recognised with a task prompt (text / table / formula). This is the official
-           PaddleOCR-VL pipeline shape and also what GLM-OCR's own SDK does.
+           PaddleOCR-VL pipeline shape.
 """
 
 from __future__ import annotations
@@ -27,10 +27,22 @@ from app.resources import EngineResources
 log = logging.getLogger(__name__)
 
 PROMPTS = {
-    "glm": {"text": "Text Recognition:", "table": "Table Recognition:", "formula": "Formula Recognition:"},
     "paddle": {"text": "OCR:", "table": "Table Recognition:", "formula": "Formula Recognition:",
                "chart": "Chart Recognition:"},
+    # OvisOCR3's own prompts (prompts/*.txt in the model repo): one prompt reads a whole page with
+    # tables as HTML, formulas as LaTeX and pictures as <img> tags carrying their bbox.
+    "ovis": {
+        "text": "Extract all readable content from the image in natural human reading order and output the result "
+                "as a single Markdown document. For charts or images, represent them using an HTML image tag: "
+                '<img src="images/bbox_{left}_{top}_{right}_{bottom}.jpg" />, where left, top, right, bottom are '
+                "bounding box coordinates scaled to [0, 1000). Format formulas as LaTeX. Format tables as HTML: "
+                "<table>...</table>. Transcribe all other text as standard Markdown. Preserve the original text "
+                "without translation or paraphrasing.",
+        "formula": "Recognize and transcribe every mathematical expression in the image as LaTeX. Directly output "
+                   "the formula content.",
+    },
 }
+_IMG_TAG = re.compile(r'<img src="images/bbox_(\d+)_(\d+)_(\d+)_(\d+)\.jpg"\s*/?>')
 # One MLX generation at a time across all VLM engines: MLX doesn't promise thread-safe concurrent
 # evaluation, and both models share the same GPU anyway.
 _MLX_LOCK = threading.Lock()
@@ -158,14 +170,21 @@ class VlmEngine(Engine):
         mx.clear_cache()
 
     def _generate(self, model, processor, image: Image.Image, prompt: str, max_tokens: int) -> str:
-        from mlx_vlm import generate
+        from mlx_vlm import stream_generate
         from mlx_vlm.prompt_utils import apply_chat_template
-        chat = apply_chat_template(processor, model.config, prompt, num_images=1)
-        out = generate(model, processor, chat, [image], max_tokens=max_tokens, temperature=0.0, verbose=False)
-        return out.text if hasattr(out, "text") else str(out)
+        # Qwen3.5-based OvisOCR3 would otherwise open with a "thinking" block.
+        extra = {"enable_thinking": False} if self.family == "ovis" else {}
+        chat = apply_chat_template(processor, model.config, prompt, num_images=1, **extra)
+        text = ""
+        for i, chunk in enumerate(stream_generate(model, processor, chat, [image], max_tokens=max_tokens, temperature=0.0)):
+            text += chunk.text
+            if i % 128 == 127 and looping(text):  # ~17 ms a check: ~1% of generation time
+                log.info("%s: decoding loop after %d tokens, stopped", self.key, i + 1)
+                break
+        return text
 
     def _generate_many(self, model, processor, items: list[tuple[Image.Image, str, int]]) -> list[str]:
-        # Sequential on purpose: mlx-vlm batch_generate gave no speed-up for GLM-OCR and worse
+        # Sequential on purpose: mlx-vlm batch_generate gave no speed-up (measured on GLM-OCR) and worse
         # text, and fails for PaddleOCR-VL (benchmarks/REPORT.md, "Batch inference").
         return [self._generate(model, processor, im, pr, mt) for im, pr, mt in items]
 
@@ -184,7 +203,8 @@ class VlmEngine(Engine):
             if self.mode == "page":
                 pages = [_fit(im, self.max_side) for im in images]
                 texts = self._generate_many(model, processor, [(im, prompts["text"], self.max_tokens) for im in pages])
-                return [(_paragraphs(clean_output(t)), {}) for t in texts]
+                return [(_paragraphs(clean_output(_crop_pictures(t, im, assets, prefix))), {})
+                        for t, im, prefix in zip(texts, images, prefixes)]
             pages: list[list[dict]] = []
             items: list[tuple[Image.Image, str, int]] = []
             owners: list[dict] = []
@@ -251,6 +271,17 @@ class VlmEngine(Engine):
         return [PageOutput(n, md, self.name, data=data) for n, (md, data) in zip(page_numbers, res)]
 
 
+# A VLM decoding loop repeats one fragment until max_tokens (tens of seconds on a bad page). Stop at
+# the 12th back-to-back repeat; the loop stays in the text, so the quality check still escalates it.
+# The 600-char floor keeps legitimately repetitive output (a row of empty table cells) going.
+_TAIL_LOOP = re.compile(r"(.{8,200}?)(?:\s*\1){11,}\s*$", re.S)
+
+
+def looping(text: str) -> bool:
+    m = _TAIL_LOOP.search(text[-4000:])
+    return bool(m) and len(m.group(0)) >= 600
+
+
 def _paragraphs(text: str) -> str:
     """Page-mode output puts one paragraph per line; Markdown needs blank lines between them
     (table rows must stay contiguous)."""
@@ -264,26 +295,23 @@ def _paragraphs(text: str) -> str:
     return "\n".join(out)
 
 
-def transfer_headings(md: str, blocks: list[dict]) -> str:
-    """Mark as headings the lines of a plain-text page that match title blocks found by the
-    layout model in an earlier pass (GLM-OCR page mode returns text without structure)."""
-    from difflib import SequenceMatcher
-    heads = [(("# " if b["label"] in TITLE else "## "), b.get("text", "").lstrip("# ").strip())
-             for b in blocks if b.get("label") in TITLE | HEADING and b.get("text")]
-    if not heads:
-        return md
-    lines = md.splitlines()
-    for prefix, head in heads:
-        best, score = None, 0.75
-        for i, line in enumerate(lines):
-            if line.startswith("#") or not line.strip() or len(line) > 2 * len(head) + 10:
-                continue
-            r = SequenceMatcher(None, line.strip().lower(), head.lower()).ratio()
-            if r > score:
-                best, score = i, r
-        if best is not None:
-            lines[best] = prefix + lines[best].strip()
-    return "\n".join(lines)
+def _crop_pictures(text: str, im: Image.Image, assets: Path | None, prefix: str) -> str:
+    """OvisOCR3 marks pictures as <img src="images/bbox_l_t_r_b.jpg"> with coordinates in [0, 1000):
+    save each crop in `assets` and link it, as the layout mode does; without `assets` drop the tag."""
+    k = 0
+
+    def save(m: re.Match) -> str:
+        nonlocal k
+        l, t, r, b = (int(v) / 1000 for v in m.groups())
+        box = (round(l * im.width), round(t * im.height), round(r * im.width), round(b * im.height))
+        if assets is None or box[2] - box[0] < 4 or box[3] - box[1] < 4:
+            return ""
+        k += 1
+        assets.mkdir(parents=True, exist_ok=True)
+        name = f"{prefix}_image{k}.png"
+        im.crop(box).save(assets / name)
+        return f"\n\n![image]({assets.name}/{name})\n\n"
+    return _IMG_TAG.sub(save, text)
 
 
 def _fit(im: Image.Image, max_side: int | None) -> Image.Image:

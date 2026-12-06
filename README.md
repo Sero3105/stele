@@ -76,7 +76,7 @@ Command Line Tools (`xcode-select --install`).
 ```bash
 git clone https://github.com/Sero3105/stele.git && cd stele
 make install   # Python 3.12 environment, pinned dependencies and the native Apple Vision helper
-make models    # download and verify the models into ./models (~2.6 GB, the only online step)
+make models    # download and verify the models into ./models (~2.0 GB, the only online step)
 make run       # start the server, then open http://127.0.0.1:8000
 make app       # optional: Stele.app in the menu bar, no terminal needed
 make quick-action  # optional: Finder → right click → Quick Actions → "Converti con Stele"
@@ -113,17 +113,17 @@ each download*.
 
 | Mode | Digital pages | Scanned pages and images | Best for |
 |---|---|---|---|
-| **Automatic** *(Automatica, default)* | Docling; PaddleOCR-VL reads display formulas as LaTeX | Apple Vision → PaddleOCR-VL for tables, formulas or doubtful text → GLM-OCR if the text is still wrong | General use |
+| **Automatic** *(Automatica, default)* | Docling; PaddleOCR-VL reads display formulas as LaTeX | Apple Vision → OvisOCR3 for tables, formulas or doubtful text → PaddleOCR-VL as a second opinion if the text is still wrong | General use |
 | **Fast** *(Veloce)* | Docling | Apple Vision; Docling + OcrMac only if the page comes out empty. Never VLMs | Many simple documents |
-| **Advanced** *(Avanzata)* | Docling; PaddleOCR-VL reads display formulas as LaTeX | PaddleOCR-VL on every page; GLM-OCR if the text is still wrong | Scans with many tables or formulas |
+| **Advanced** *(Avanzata)* | Docling; PaddleOCR-VL reads display formulas as LaTeX | OvisOCR3 on every page; PaddleOCR-VL as a second opinion if the text is still wrong | Scans with many tables or formulas |
 
 Benchmark on the same 31 test pages (synthetic dataset, MacBook Pro M4 Pro 24 GB):
 
 | Mode | Time | Mean CER | Peak memory |
 |---|---:|---:|---:|
-| Fast | 20 s | 2.12% | 2.3 GB |
-| **Automatic** | **45 s** | **0.15%** | 5.9 GB |
-| Advanced | 70 s | 0.18% | 5.9 GB |
+| Fast | 19 s | 2.12% | 2.3 GB |
+| **Automatic** | **43 s** | **0.02%** | 4.9 GB |
+| Advanced | 67 s | 0.01% | 4.9 GB |
 
 ## Output
 
@@ -149,9 +149,8 @@ conversione.zip
   tables and `$$…$$` formulas in one form. Title, author and date become YAML front matter
   (Obsidian "properties") only if the file has them. Markdown sources are published as
   written: front matter, callouts and checkboxes stay as they are.
-- **Tables** — On degraded scans the structure comes from PaddleOCR-VL and the text from
-  GLM-OCR, without losing or adding numbers. When the rebuild is not reliable, readable rows
-  replace an untrustworthy table.
+- **Tables** — Scanned tables are read whole by OvisOCR3, structure and text in one pass
+  (10 of 10 test tables exact, degraded 100 dpi scans included).
 - **Formulas** — Display formulas in digital PDFs are cropped from the page and read as
   LaTeX by PaddleOCR-VL; the text around them stays the exact PDF text layer.
 - **RAG option** — `<!-- pagina N -->` where each page starts (invisible when rendered) and
@@ -181,7 +180,7 @@ In the interface:
   updates the search index, the table CSVs and the chunks. *Copia* copies the whole document.
 - **Rate the result** — *Buono* (good) keeps it; *Così così* (so-so) re-reads the doubtful pages
   (all, if none is listed) with the next stronger engine, reusing the other pages from their
-  checkpoints; *Da rifare* (to redo) reconverts in Advanced mode, or with GLM-OCR on every page
+  checkpoints; *Da rifare* (to redo) reconverts in Advanced mode, or with the next engine on every page
   if it already was Advanced. The replaced version is kept: *Confronta* (Compare) shows a line
   diff and lets you go back. A failed reconversion leaves the previous result in place.
 - **Options** — *Dividi in capitoli* (split into chapters): one note per chapter in
@@ -210,12 +209,12 @@ flowchart LR
     F([file]) --> A{per-page<br>analysis}
     A -- digital --> D[Docling<br>exact text]
     A -- scan --> V[Apple Vision]
-    V -- tables · formulas ·<br>doubtful text --> P[PaddleOCR-VL 1.6]
-    P -- text still<br>wrong --> G[GLM-OCR]
+    V -- tables · formulas ·<br>doubtful text --> O[OvisOCR3]
+    O -- text still<br>wrong --> P[PaddleOCR-VL 1.6<br>second opinion]
     D --> M[assembly and<br>normalisation]
     V --> M
+    O --> M
     P --> M
-    G --> M
     M --> Z([name.md · assets/ · metadata.json])
 ```
 
@@ -236,8 +235,8 @@ and full tables in [benchmarks/REPORT.md](benchmarks/REPORT.md) (in Italian).
 |---|---|---|
 | Quality check on the produced text | Trusting engine confidence | Docling reported `ocr_score` 1.0 on a page with 20% wrong characters |
 | Big model only on the pages that need it | A VLM on every page | 12-page prose scan: **6.0 s instead of 32.9 s** (5.5×), CER 0 in both cases |
-| GLM-OCR on the page downscaled to 1024 px | Full resolution | **1.9 s/page instead of 13.4**, and the lowest CER of all engines on degraded scans (0.9–1.6%) |
-| 4-bit MLX weights | Original models | CER within ±0.5 points, −1.1 GB (PaddleOCR-VL) and −0.9 GB (GLM-OCR), 20–40% faster |
+| OvisOCR3 as the main VLM for scans (Oct 2026) | PaddleOCR-VL first, GLM-OCR last | 12 test files: CER **0–0.14%** against 0–6.7% (PaddleOCR-VL) and 0.1–3.8% on scans (GLM-OCR), tables 10/10 against 9/10 and 4/10, same ~2.2 s/page, half GLM-OCR's disk |
+| 4-bit MLX weights | Original models | CER within ±0.5 points, −1.1 GB (PaddleOCR-VL), OvisOCR3 1.7 GB → 0.6 GB, 20–40% faster |
 | Budget on the kernel's *phys_footprint* | RSS | RSS doesn't see Metal/MLX buffers; this way 900 pages in parallel stay at 7.7 GB out of 20 |
 
 ## Engines and models
@@ -247,8 +246,8 @@ and full tables in [benchmarks/REPORT.md](benchmarks/REPORT.md) (in Italian).
 | [Docling](https://github.com/docling-project/docling) 2.145 (Heron layout + TableFormer) | Digital PDFs, Office, HTML | torch / MPS | 505 MB |
 | Apple Vision (`RecognizeDocumentsRequest`, Swift helper) | Simple scans | Neural Engine | system |
 | OcrMac (Apple Vision via pyobjc) | Text inside images, within Docling | Neural Engine | system |
-| [PaddleOCR-VL 1.6](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6) 4-bit + PP-DocLayoutV3 | Tables, formulas, complex layouts, charts | [MLX](https://github.com/ml-explore/mlx) / Metal | 936 MB |
-| [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) 4-bit, page at 1024 px | Last resort for hard pages | MLX / Metal | 1196 MB |
+| [PaddleOCR-VL 1.6](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6) 4-bit + PP-DocLayoutV3 | Second opinion, chart data, formulas in digital PDFs | [MLX](https://github.com/ml-explore/mlx) / Metal | 936 MB |
+| [OvisOCR3](https://huggingface.co/ATH-MaaS/OvisOCR3) 4-bit (converted locally), page at 1600 px | Tables, formulas, hard scans | MLX / Metal | 622 MB |
 
 The quantized versions were chosen after measuring them against the originals: same
 quality, about 1 GB less and faster. All weights live in `models/` at pinned revisions.
@@ -311,7 +310,6 @@ app/
   pipeline.py      one file: analysis → routing → engines → quality → assembly → publishing
   router.py        routing policy (pure functions)
   markdown.py      page assembly and Markdown normalisation
-  tables.py        table structure in the GLM fallback
   charts.py        chart data, only when verifiable
   checkpoint.py    per-page checkpoints, atomic writes, locks
   export.py        streaming ZIP
@@ -321,7 +319,7 @@ app/
 native/            Swift helper for Apple Vision, menu bar app, Finder Quick Action
 frontend/          HTML, CSS and JS with no external dependencies
 benchmarks/        generated dataset, benchmarks, REPORT.md
-tests/             235 tests: unit, router, Markdown, tables, charts, pipeline, API/ZIP,
+tests/             231 tests: unit, router, Markdown, charts, pipeline, API/ZIP,
                    kill -9 and resume, browser (Chrome and WebKit)
 ```
 
@@ -363,6 +361,6 @@ CI runs the full suite, models included, on a GitHub-hosted Apple Silicon runner
 
 Stele builds on [Docling](https://github.com/docling-project/docling),
 [PaddleOCR-VL](https://github.com/PaddlePaddle/PaddleOCR),
-[GLM-OCR](https://huggingface.co/zai-org/GLM-OCR), [MLX](https://github.com/ml-explore/mlx),
+[OvisOCR3](https://huggingface.co/ATH-MaaS/OvisOCR3), [MLX](https://github.com/ml-explore/mlx),
 [mlx-vlm](https://github.com/Blaizzy/mlx-vlm) and Apple's Vision framework.
-Models keep their own licences (Apache-2.0 and MIT).
+Models keep their own licences (Apache-2.0).

@@ -397,3 +397,83 @@ web nel browser (verificata solo l'API che usa), documenti reali di terzi.
 - **Batch inference** non disponibile/utile con mlx-vlm 0.7.11 per questi modelli.
 - Primo utilizzo di Apple Vision dopo l'avvio del Mac: ~12 s una tantum (caricamento modelli di sistema).
 - mlx-vlm stampa alcuni `FutureWarning` di transformers al caricamento di GLM-OCR: innocui.
+
+---
+
+## 8. OvisOCR3 al posto di GLM-OCR (06/12/2026)
+
+Stessa macchina (M4 Pro, 24 GB), stesso dataset, mlx-vlm 0.7.11.
+
+### 8.1 Ricerca
+
+Modelli OCR open-weight usciti dopo la scelta di PaddleOCR-VL 1.6 e GLM-OCR, con il punteggio
+OmniDocBench v1.6 dichiarato (numeri esterni, usati solo per scegliere cosa misurare):
+
+| Modello | Parametri | Licenza | OmniDocBench v1.6 | MLX |
+|---|---:|---|---:|---|
+| TeleOCR (ago. 2026) | 1,2 B | Apache-2.0 (dichiarata, senza file di licenza) | 96,91 | no (Qwen2.5-VL, convertibile) |
+| **OvisOCR3** (ott. 2026) | 0,85 B | Apache-2.0 | 96,74 | sì: `qwen3_5` in mlx-vlm 0.7.11 |
+| OvisOCR2 (lug. 2026) | 0,85 B | Apache-2.0 | 96,47–96,58 | sì |
+| PaddleOCR-VL 1.6 (in uso) | 0,9 B | Apache-2.0 | 96,34 | sì |
+| MinerU2.5-Pro | 1,2 B | Apache-2.0 | 95,75 | no (Qwen2-VL) |
+| GLM-OCR (in uso) | 0,9 B | MIT | 95,22 | sì |
+| LightOnOCR-3 1B / 4B (ott. 2026) | 1 / 4,5 B | Apache-2.0 | — (olmOCR-bench 84,5 / 86,3) | sì |
+| Unlimited-OCR-2 (ott. 2026) | 3,3 B | MIT | — | sì, ma 4× più grande |
+
+Scelto da misurare: **OvisOCR3**, il più piccolo tra i migliori, già supportato da mlx-vlm e
+con licenza chiara. TeleOCR è di poco sopra su OmniDocBench ma più grande, senza file di
+licenza e con due repository "ufficiali" diversi.
+
+### 8.2 Conversione
+
+Nessuna build MLX ufficiale: `ATH-MaaS/OvisOCR3@5b252386` convertito in locale in 4 bit
+(`mlx_vlm convert -q --q-bits 4`, 5,86 bit/peso effettivi) → **622 MB** (originale bf16
+1,7 GB, cancellato dopo la conversione). Prompt ufficiale `prompts/document_markdown.txt`,
+`enable_thinking=False`, pagina ridotta a 1600 px.
+
+### 8.3 Motori sulle stesse 12 pagine/file (`bench_engines.py`)
+
+| Motore | CER per file | Tabelle esatte | s/pagina | Modello caricato | Picco |
+|---|---|---:|---:|---:|---:|
+| **ovisocr3-4bit:page** | 0 su 10 file, 0,14% su `scan_poor100_it`, 6,6% formule | **10/10** | 2,0–2,4 | 1371 MB | 3602 MB |
+| paddleocr-vl-4bit:layout | 0–0,7%, **6,7%** su `scan_poor100_it`, 6,2% formule | 9/10 | 1,9–3,8 | 1376 MB | 3317 MB |
+| glm-ocr-4bit:page (1024 px) | 0,1–3,8% sulle scansioni, 12% due colonne, 21% formule | 4/10 | 1,5–2,7 | 1562 MB | 3372 MB |
+
+GLM-OCR in modalità pagina restituisce testo senza titoli né tabelle (titoli 0/12): per questo
+serviva `app/tables.py`. OvisOCR3 restituisce titoli, tabelle HTML e LaTeX in un passaggio,
+legge `m²` dove GLM-OCR leggeva `m³` e ritaglia le immagini dalla pagina con il loro riquadro.
+
+### 8.4 Modalità, 31 pagine (`bench_modes.py`), prima → dopo
+
+Nuova catena per le scansioni: Apple Vision → **OvisOCR3** → PaddleOCR-VL (seconda lettura).
+In Avanzata OvisOCR3 legge ogni pagina.
+
+| Modalità | Tempo s | CER medio | WER medio | Tabelle | Picco MB | Motori VLM usati (pagine) |
+|---|---|---|---|---|---|---|
+| fast | 20,2 → 18,9 | 2,12% → 2,12% | 4,71% → 4,71% | 3,8 → 3,8 | 2300 → 2282 | nessuno (invariato) |
+| auto | 44,7 → **43,3** | 0,15% → **0,02%** | 0,66% → 0,12% | 9,8 → **10** | 5871 → **4894** | paddle 8 + glm 2 → ovis 10 |
+| advanced | 69,6 → **66,8** | 0,18% → **0,01%** | 0,78% → 0,08% | 9,8 → **10** | 5869 → **4900** | paddle 22 + glm 2 → ovis 24, nessuna seconda lettura |
+
+### 8.5 Disco
+
+`models/` da 2,6 GB a **2,0 GB**: GLM-OCR (1196 MB) e i pesi originali di OvisOCR3 cancellati
+con `python -m app.models prune --yes`. PaddleOCR-VL resta per la seconda lettura, i dati dei
+grafici (`Chart Recognition:`) e le formule ritagliate dai PDF digitali.
+
+### 8.6 Altre ottimizzazioni
+
+- **Stop dei loop di decodifica**: la generazione è in streaming e si ferma alla 12ª
+  ripetizione consecutiva di un frammento (≥ 600 caratteri), invece di arrivare a 4096 token
+  (~25 s su OvisOCR3). Il loop resta nel testo, quindi il controllo di qualità rimanda
+  comunque la pagina al motore successivo. Costo del controllo: ~17 ms ogni 128 token (~1%).
+- **Cronologia**: 2 query SQLite per tutto l'elenco invece di 2 per ogni lavoro (fino a 100
+  query ogni 5 s).
+- **Polling dell'interfaccia**: `/api/system` (che esegue `ioreg`) solo con il pannello Risorse
+  aperto e la scheda visibile; il lavoro aperto ogni 30 s a scheda nascosta invece di 5 s.
+
+### 8.7 Limiti
+
+- Numeri su dataset sintetico, come il resto del report. La lingua italiana di OvisOCR3 non è
+  dichiarata dagli autori: è verificata solo sulle pagine italiane del dataset.
+- Le formule dei PDF digitali restano a PaddleOCR-VL (CER 6,2% contro 6,6%: nessun vantaggio
+  misurato nel cambiarle).

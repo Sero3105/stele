@@ -89,12 +89,12 @@ def test_linked_images_of_markdown_and_html_are_published(tmp_path):
     assert "segreto" not in md
 
 
-def test_scanned_formulas_go_to_paddle(tmp_path):
+def test_scanned_formulas_go_to_ovis(tmp_path):
     src = tmp_path / "formule.png"
     page_image("digital_formula_en.pdf").save(src)
     md, data, _ = convert(tmp_path, src)
     page = data["pages"][0]
-    assert page["engine"].startswith("paddleocr-vl") and page["escalated_from"]["reason"] == "formule"
+    assert page["engine"].startswith("ovisocr3") and page["escalated_from"]["reason"] == "formule"
     assert "$" in md  # formulas come back as LaTeX
 
 

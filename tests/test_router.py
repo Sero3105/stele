@@ -5,7 +5,7 @@ import itertools
 import pytest
 
 from app import router
-from app.router import ADVANCED, AUTO, DOCLING, FAST, GLM, PADDLE, VISION
+from app.router import ADVANCED, AUTO, DOCLING, FAST, OVIS, PADDLE, VISION
 
 KINDS = ["digital", "hybrid", "blank", "scanned"]
 GOOD = dict(markdown="Testo corretto di una pagina normale con abbastanza parole.", quality=1.0, misspelled=0.0, words=60)
@@ -20,7 +20,7 @@ FORMULA_MARK = dict(markdown="Testo <!-- formula-not-decoded --> testo", quality
 @pytest.mark.parametrize("mode,kind", itertools.product(router.MODES, KINDS))
 def test_first_engine_matrix(mode, kind):
     expected = {"digital": DOCLING, "hybrid": DOCLING, "blank": DOCLING,
-                "scanned": PADDLE if mode == ADVANCED else VISION}[kind]
+                "scanned": OVIS if mode == ADVANCED else VISION}[kind]
     assert router.first_engine(kind, mode) == expected
 
 
@@ -32,8 +32,8 @@ def esc(kind, mode, engine, case, tables=0):
 
 CASES = [
     # (mode, kind, engine, signals, tables, expected next engine)
-    # --- GLM is the last resort in every mode
-    *[(m, "scanned", GLM, c, 0, None) for m in router.MODES for c in (GOOD, MISSPELLED, GARBAGE, EMPTY)],
+    # --- PaddleOCR-VL (second opinion) is the last resort in every mode
+    *[(m, "scanned", PADDLE, c, 0, None) for m in router.MODES for c in (GOOD, MISSPELLED, GARBAGE, EMPTY)],
     # --- FAST: never a VLM; only an empty/garbled Vision page gets one Docling+OcrMac retry
     (FAST, "scanned", VISION, GOOD, 0, None),
     (FAST, "scanned", VISION, EMPTY, 0, DOCLING),
@@ -48,27 +48,27 @@ CASES = [
     # --- AUTO, Vision first pass on scanned pages
     (AUTO, "scanned", VISION, GOOD, 0, None),
     (AUTO, "scanned", VISION, SHORT, 0, None),
-    (AUTO, "scanned", VISION, EMPTY, 0, PADDLE),
-    (AUTO, "scanned", VISION, GOOD, 1, PADDLE),
-    (AUTO, "scanned", VISION, MATH, 0, PADDLE),
-    (AUTO, "scanned", VISION, MISSPELLED, 0, PADDLE),
-    (AUTO, "scanned", VISION, GARBAGE, 0, PADDLE),
+    (AUTO, "scanned", VISION, EMPTY, 0, OVIS),
+    (AUTO, "scanned", VISION, GOOD, 1, OVIS),
+    (AUTO, "scanned", VISION, MATH, 0, OVIS),
+    (AUTO, "scanned", VISION, MISSPELLED, 0, OVIS),
+    (AUTO, "scanned", VISION, GARBAGE, 0, OVIS),
     # --- AUTO/ADVANCED, Docling pages
     *[(m, "digital", DOCLING, GOOD, 0, None) for m in (AUTO, ADVANCED)],
     *[(m, "digital", DOCLING, SHORT, 0, None) for m in (AUTO, ADVANCED)],
     *[(m, "digital", DOCLING, EMPTY, 0, None) for m in (AUTO, ADVANCED)],
     *[(m, "digital", DOCLING, MISSPELLED, 0, None) for m in (AUTO, ADVANCED)],  # text layer is exact
-    *[(m, "digital", DOCLING, FORMULA_MARK, 0, PADDLE) for m in (AUTO, ADVANCED)],
-    *[(m, "digital", DOCLING, GARBAGE, 0, PADDLE) for m in (AUTO, ADVANCED)],
-    *[(m, k, DOCLING, MISSPELLED, 0, PADDLE) for m in (AUTO, ADVANCED) for k in ("hybrid", "scanned")],
+    *[(m, "digital", DOCLING, FORMULA_MARK, 0, OVIS) for m in (AUTO, ADVANCED)],
+    *[(m, "digital", DOCLING, GARBAGE, 0, OVIS) for m in (AUTO, ADVANCED)],
+    *[(m, k, DOCLING, MISSPELLED, 0, OVIS) for m in (AUTO, ADVANCED) for k in ("hybrid", "scanned")],
     *[(m, k, DOCLING, GOOD, 0, None) for m in (AUTO, ADVANCED) for k in ("hybrid", "scanned")],
-    # --- AUTO/ADVANCED, PaddleOCR-VL pages
-    *[(m, "scanned", PADDLE, GOOD, 0, None) for m in (AUTO, ADVANCED)],
-    *[(m, "scanned", PADDLE, SHORT, 0, None) for m in (AUTO, ADVANCED)],
-    *[(m, "scanned", PADDLE, EMPTY, 0, None) for m in (AUTO, ADVANCED)],   # e.g. a photo: nothing to fix
-    *[(m, "scanned", PADDLE, MISSPELLED, 0, GLM) for m in (AUTO, ADVANCED)],
-    *[(m, "scanned", PADDLE, GARBAGE, 0, GLM) for m in (AUTO, ADVANCED)],
-    *[(m, "scanned", PADDLE, MATH, 0, None) for m in (AUTO, ADVANCED)],
+    # --- AUTO/ADVANCED, OvisOCR3 pages
+    *[(m, "scanned", OVIS, GOOD, 0, None) for m in (AUTO, ADVANCED)],
+    *[(m, "scanned", OVIS, SHORT, 0, None) for m in (AUTO, ADVANCED)],
+    *[(m, "scanned", OVIS, EMPTY, 0, None) for m in (AUTO, ADVANCED)],   # e.g. a photo: nothing to fix
+    *[(m, "scanned", OVIS, MISSPELLED, 0, PADDLE) for m in (AUTO, ADVANCED)],
+    *[(m, "scanned", OVIS, GARBAGE, 0, PADDLE) for m in (AUTO, ADVANCED)],
+    *[(m, "scanned", OVIS, MATH, 0, None) for m in (AUTO, ADVANCED)],
 ]
 
 

@@ -30,7 +30,7 @@ ENGINES = [
     "docling", "docling-ocrmac", "docling-rapidocr", "ocrmac-vision", "ocrmac-livetext",
     "apple-vision",
     "paddleocr-vl:layout", "paddleocr-vl-4bit:layout", "paddleocr-vl:page",
-    "glm-ocr:layout", "glm-ocr-4bit:layout", "glm-ocr:page",
+    "ovisocr3-4bit:page",
 ]
 
 
@@ -116,7 +116,9 @@ def make_engine(name: str):
         return run, None
     from app.engines.vlm_engine import VlmEngine
     key, mode = name.split(":")
-    e = VlmEngine(key, "glm" if key.startswith("glm") else "paddle", mode, big)
+    family = "ovis" if key.startswith("ovis") else "paddle"
+    side = 1600 if family == "ovis" and mode == "page" else None  # the size the pipeline uses
+    e = VlmEngine(key, family, mode, big, max_side=side)
     return lambda path, imgs: [o.markdown for o in e.convert_images(imgs, list(range(1, len(imgs) + 1)))], e
 
 

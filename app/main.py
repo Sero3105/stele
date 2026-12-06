@@ -163,7 +163,7 @@ def _upload(f: dict) -> Path:
 async def feedback(fid: int, request: Request):
     """The user's rating of a result: "good" keeps it; "soso" re-reads the pages to check (all
     pages if none) with a stronger engine; "improve" reconverts in Advanced mode, or, if it
-    already was Advanced, re-reads every page with GLM-OCR. The replaced result is kept."""
+    already was Advanced, re-reads every page with the next engine. The replaced result is kept."""
     f, _ = _done_file(fid)
     rating = (await request.json()).get("rating")
     try:
@@ -183,7 +183,7 @@ async def feedback(fid: int, request: Request):
     if mode != "advanced":
         _requeue(f, mode="advanced")
         return {"action": "reconvert"}
-    _requeue(f, recheck={"pages": [], "engine": "glm"})
+    _requeue(f, recheck={"pages": [], "engine": "next"})
     return {"action": "recheck"}
 
 

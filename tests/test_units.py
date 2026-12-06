@@ -174,7 +174,7 @@ def test_idle_model_is_evicted_for_room():
     unloaded = []
     with rm.lease("paddle", 1500 * MB, 100 * MB, 1):
         rm.model_now_resident("paddle", 1500 * MB, lambda: unloaded.append("paddle"))
-    with rm.lease("glm", 1500 * MB, 100 * MB, 1):  # doesn't fit next to idle paddle -> evict it
+    with rm.lease("ovis", 1500 * MB, 100 * MB, 1):  # doesn't fit next to idle paddle -> evict it
         pass
     assert unloaded == ["paddle"] and "paddle" not in [m["name"] for m in rm.snapshot()["models"]]
 
@@ -193,7 +193,7 @@ def test_eviction_unload_does_not_block_model_registration():
 
     with rm.lease("paddle", 1500 * MB, 100 * MB, 1):
         rm.model_now_resident("paddle", 1500 * MB, unload)
-    t = threading.Thread(target=lambda: rm.lease("glm", 1500 * MB, 100 * MB, 1).__enter__())
+    t = threading.Thread(target=lambda: rm.lease("ovis", 1500 * MB, 100 * MB, 1).__enter__())
     t.start()
     assert unload_started.wait(timeout=5)
     rm.model_now_resident("loader", 10 * MB, lambda: None)  # blocks forever on the buggy code
@@ -295,13 +295,13 @@ def test_prune_removes_only_unused_repos_revisions_and_blobs(tmp_path, monkeypat
         (snap / "model.safetensors").symlink_to(os.path.relpath(target, snap))
         return snap
 
-    kept = models.REGISTRY["glm-ocr-4bit"]
+    kept = models.REGISTRY["paddleocr-vl-4bit"]
     keep_blob = blob("aa" + "1" * 62, b"keep")
     keep_snap = snapshot(kept.repo, kept.revision, keep_blob)
     old_blob = blob("bb" + "2" * 62, b"old")
     old_snap = snapshot(kept.repo, "0" * 40, old_blob)                        # stale revision
     cand_blob = blob("cc" + "3" * 62, b"cand")
-    snapshot(models.REGISTRY["glm-ocr"].repo, "f" * 40, cand_blob)           # benchmark candidate
+    snapshot(models.REGISTRY["paddleocr-vl"].repo, "f" * 40, cand_blob)           # benchmark candidate
     stranger_blob = blob("dd" + "4" * 62, b"other")
     snapshot("someone/else", "e" * 40, stranger_blob)                        # not in the registry
     orphan = blob("ee" + "5" * 62, b"orphan")                                # no snapshot at all
@@ -315,7 +315,7 @@ def test_prune_removes_only_unused_repos_revisions_and_blobs(tmp_path, monkeypat
     assert not old_snap.exists()
     for gone in (old_blob, cand_blob, stranger_blob, orphan):
         assert not any(Path(f"{gone}{s}").exists() for s in ("", ".lock", ".refs"))
-    assert not (hub / "models--mlx-community--GLM-OCR-bf16").exists()
+    assert not (hub / "models--PaddlePaddle--PaddleOCR-VL-1.6").exists()
     assert not (hub / "models--someone--else").exists()
 
 
@@ -437,3 +437,22 @@ def test_job_options_rating_and_recheck_reach_the_worker(tmp_path):
     store.finish(fid, {"engines": []}, None, "testo")
     f = store.file(fid)
     assert f["recheck"] is None and f["feedback"] is None  # a new result is rated again
+
+
+def test_decoding_loop_detected_only_when_long():
+    from app.engines.vlm_engine import looping
+    assert looping("Testo della pagina. " + "| 12 | 34 | totale parziale |\n" * 40)
+    assert not looping("Una relazione normale, con frasi diverse. " * 3)
+    assert not looping("<td></td>" * 30)  # a row of empty cells is legitimate
+
+
+def test_ovis_picture_tags_become_cropped_assets(tmp_path):
+    from PIL import Image
+
+    from app.engines.vlm_engine import _crop_pictures
+    page = Image.new("RGB", (1000, 2000), "white")
+    md = _crop_pictures('Testo\n<img src="images/bbox_100_250_600_500.jpg" />\nFine', page, tmp_path / "assets", "p3")
+    assert "![image](assets/p3_image1.png)" in md and "<img" not in md
+    with Image.open(tmp_path / "assets" / "p3_image1.png") as im:
+        assert im.size == (500, 500)  # coordinates are in [0, 1000) of the page
+    assert "<img" not in _crop_pictures('<img src="images/bbox_1_1_9_9.jpg" />', page, None, "p1")
