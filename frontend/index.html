@@ -5,154 +5,215 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stele</title>
 <meta name="description" content="Converti PDF, scansioni, documenti Office e immagini in Markdown, offline sul tuo Mac.">
-<meta name="theme-color" content="#eceae5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#101317" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0a0d">
 <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <img class="logo" src="/static/logo.svg" alt="" width="36" height="36">
-    <div><h1>Stele</h1><p>Documenti in Markdown, sul tuo Mac. Nulla esce dal computer.</p></div>
-  </div>
-  <button id="toggle-res" class="ghost" aria-expanded="true" aria-controls="resources">Risorse</button>
-</header>
+<!-- Line icons: Kubai Icons (line style), stroke set in CSS -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M4 11.785L9.617 17.402L20 5.998" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M14.5 6L8.5 12L14.5 18" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9.5 18L15.5 12L9.5 6" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="M7.5 7L3 12L7.5 17" fill="none" stroke="currentColor"/><path d="M13 4L11 20" fill="none" stroke="currentColor"/><path d="M16.5 7L21 12L16.5 17" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-columns-2" viewBox="0 0 24 24"><path d="M3 10.4C3 8.171 3 6.757 3.879 5.879C4.757 5 6.171 5 8.4 5L15.6 5C17.829 5 19.243 5 20.121 5.879C21 6.757 21 8.171 21 10.4L21 13.6C21 15.829 21 17.243 20.121 18.121C19.243 19 17.829 19 15.6 19L8.4 19C6.171 19 4.757 19 3.879 18.121C3 17.243 3 15.829 3 13.6Z" fill="none" stroke="currentColor"/><path d="M12 6L12 18" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><defs><mask id="copy-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M9 13.05C9 11.378 9 10.318 9.659 9.659C10.318 9 11.378 9 13.05 9L15.95 9C17.622 9 18.682 9 19.341 9.659C20 10.318 20 11.378 20 13.05L20 15.95C20 17.622 20 18.682 19.341 19.341C18.682 20 17.622 20 15.95 20L13.05 20C11.378 20 10.318 20 9.659 19.341C9 18.682 9 17.622 9 15.95Z" fill="#000" stroke="#000"/></mask></defs><g mask="url(#copy-m0)"><path d="M4 8.05C4 6.378 4 5.318 4.659 4.659C5.318 4 6.378 4 8.05 4L10.95 4C12.622 4 13.682 4 14.341 4.659C15 5.318 15 6.378 15 8.05L15 10.95C15 12.622 15 13.682 14.341 14.341C13.682 15 12.622 15 10.95 15L8.05 15C6.378 15 5.318 15 4.659 14.341C4 13.682 4 12.622 4 10.95Z" fill="none" stroke="currentColor"/></g><path d="M9 13.05C9 11.378 9 10.318 9.659 9.659C10.318 9 11.378 9 13.05 9L15.95 9C17.622 9 18.682 9 19.341 9.659C20 10.318 20 11.378 20 13.05L20 15.95C20 17.622 20 18.682 19.341 19.341C18.682 20 17.622 20 15.95 20L13.05 20C11.378 20 10.318 20 9.659 19.341C9 18.682 9 17.622 9 15.95Z" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M4 14.25V17.25A2.75 2.75 0 0 0 6.75 20H17.25A2.75 2.75 0 0 0 20 17.25V14.25" fill="none" stroke="currentColor"/><path d="M12 4L12 15.6" fill="none" stroke="currentColor"/><path d="M7 10.6L12 15.6L17 10.6" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 12A9.75 9.75 0 0 1 21 12A9.75 9.75 0 0 1 3 12Z" fill="none" stroke="currentColor"/><path d="M9.5 12A2.5 2.5 0 1 1 14.5 12A2.5 2.5 0 1 1 9.5 12Z" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><path d="M5 8.4C5 6.171 5 4.757 5.879 3.879C6.757 3 8.171 3 10.4 3L13.6 3C15.829 3 17.243 3 18.121 3.879C19 4.757 19 6.171 19 8.4L19 15.6C19 17.829 19 19.243 18.121 20.121C17.243 21 15.829 21 13.6 21L10.4 21C8.171 21 6.757 21 5.879 20.121C5 19.243 5 17.829 5 15.6Z" fill="none" stroke="currentColor"/><path d="M9 8L15 8" fill="none" stroke="currentColor"/><path d="M9 12L15 12" fill="none" stroke="currentColor"/><path d="M9 16L12.3 16" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-file-up" viewBox="0 0 24 24"><path d="M5 8.4C5 6.171 5 4.757 5.879 3.879C6.757 3 8.171 3 10.4 3L13.6 3C15.829 3 17.243 3 18.121 3.879C19 4.757 19 6.171 19 8.4L19 15.6C19 17.829 19 19.243 18.121 20.121C17.243 21 15.829 21 13.6 21L10.4 21C8.171 21 6.757 21 5.879 20.121C5 19.243 5 17.829 5 15.6Z" fill="none" stroke="currentColor"/><path d="M12 17L12 7.5M8.5 11L12 7.5L15.5 11" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.7C3 6.585 3 5.879 3.439 5.439C3.879 5 4.585 5 5.7 5L7.923 5C8.45 5 8.825 5 9.123 5.151C9.422 5.302 9.643 5.605 9.955 6.03L10.915 7.338C11.115 7.611 11.257 7.806 11.449 7.903C11.641 8 11.882 8 12.221 8L16.5 8C18.357 8 19.536 8 20.268 8.732C21 9.464 21 10.643 21 12.5L21 13.6C21 15.829 21 17.243 20.121 18.121C19.243 19 17.829 19 15.6 19L8.4 19C6.171 19 4.757 19 3.879 18.121C3 17.243 3 15.829 3 13.6Z" fill="none" stroke="currentColor"/><path d="M7.4 12L16.6 12" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-git-compare" viewBox="0 0 24 24"><path d="M18 15.75V9A3 3 0 0 0 15 6H13" fill="none" stroke="currentColor"/><path d="M6 8.25V15A3 3 0 0 0 9 18H11" fill="none" stroke="currentColor"/><path d="M3.75 6A2.25 2.25 0 1 1 8.25 6A2.25 2.25 0 1 1 3.75 6Z" fill="none" stroke="currentColor"/><path d="M15.75 18A2.25 2.25 0 1 1 20.25 18A2.25 2.25 0 1 1 15.75 18Z" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M4.764 10.369A7.75 7.75 0 1 1 6.77 17.855" fill="none" stroke="currentColor"/><path d="M3.518 7.098L4.764 10.369L8.035 9.123" fill="none" stroke="currentColor"/><path d="M12 12.375L12 8.125" fill="none" stroke="currentColor"/><path d="M12 12.375L15.312 14.287" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M6.049 20.061C4.584 20.655 3.919 20.925 3.497 20.503C3.075 20.081 3.345 19.416 3.939 17.951L4.621 16.267L16.996 3.893C17.206 3.683 17.806 3.083 18.551 3.083C19.297 3.083 19.897 3.683 20.107 3.893L20.107 3.893C20.317 4.103 20.917 4.703 20.917 5.449C20.917 6.194 20.317 6.794 20.107 7.004L7.733 19.379Z" fill="none" stroke="currentColor"/><path d="M15.794 5.095L18.905 8.206" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17L12 21" fill="none" stroke="currentColor"/><path d="M8 5.25C8 4.321 8 3.732 8.366 3.366C8.732 3 9.321 3 10.25 3L13.75 3C14.679 3 15.268 3 15.634 3.366C16 3.732 16 4.321 16 5.25L16 6C16 6.207 16 6.561 15.78 6.78C15.561 7 15.207 7 15 7L15 7L15 11L18.53 14.53C18.628 14.628 18.817 14.817 18.909 15.038C19 15.258 19 15.525 19 15.664L19 15.664C19 15.943 19 16.414 18.707 16.707C18.414 17 17.943 17 17.664 17L6.336 17C6.057 17 5.586 17 5.293 16.707C5 16.414 5 15.943 5 15.664L5 15.664C5 15.525 5 15.258 5.091 15.038C5.183 14.817 5.372 14.628 5.47 14.53L9 11L9 7L9 7C8.793 7 8.439 7 8.22 6.78C8 6.561 8 6.207 8 6Z" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-rotate-cw" viewBox="0 0 24 24"><path d="M19.471 13.05A7.75 7.75 0 1 1 16.195 6.027" fill="none" stroke="currentColor"/><path d="M15.047 2.72L16.195 6.027L12.889 7.175" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="M4 10A6 6 0 1 1 16 10A6 6 0 1 1 4 10Z" fill="none" stroke="currentColor"/><path d="M14.243 14.243L20 20" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M6 10V18.75A2.25 2.25 0 0 0 8.25 21H15.75A2.25 2.25 0 0 0 18 18.75V10" fill="none" stroke="currentColor"/><path d="M10 12.9L10 17.3" fill="none" stroke="currentColor"/><path d="M14 12.9L14 17.3" fill="none" stroke="currentColor"/><path d="M9 6V4A1 1 0 0 1 10 3H14A1 1 0 0 1 15 4V6M5 6L19 6" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="M8.126 7.142C9.725 4.436 10.573 3 12 3C13.427 3 14.275 4.436 15.874 7.142L18.869 12.211C20.525 15.013 21.391 16.478 20.671 17.739C19.952 19 18.25 19 14.995 19L9.005 19C5.75 19 4.048 19 3.329 17.739C2.609 16.478 3.475 15.013 5.131 12.211Z" fill="none" stroke="currentColor"/><path d="M12 7.5L12 10.8" fill="none" stroke="currentColor"/><path d="M10.4 14.9A1.6 1.6 0 1 1 13.6 14.9A1.6 1.6 0 1 1 10.4 14.9Z" fill="currentColor"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4L12 20M4 12L20 12" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><defs><mask id="sliders-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M13.25 7A2.75 2.75 0 1 1 18.75 7A2.75 2.75 0 1 1 13.25 7Z" fill="#000" stroke="#000"/><path d="M5.25 17A2.75 2.75 0 1 1 10.75 17A2.75 2.75 0 1 1 5.25 17Z" fill="#000" stroke="#000"/></mask><mask id="sliders-m1" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M13.25 7A2.75 2.75 0 1 1 18.75 7A2.75 2.75 0 1 1 13.25 7Z" fill="#000" stroke="#000"/><path d="M5.25 17A2.75 2.75 0 1 1 10.75 17A2.75 2.75 0 1 1 5.25 17Z" fill="#000" stroke="#000"/></mask><mask id="sliders-m2" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M5.25 17A2.75 2.75 0 1 1 10.75 17A2.75 2.75 0 1 1 5.25 17Z" fill="#000" stroke="#000"/></mask></defs><g mask="url(#sliders-m0)"><path d="M4 7L20 7" fill="none" stroke="currentColor"/></g><g mask="url(#sliders-m1)"><path d="M4 17L20 17" fill="none" stroke="currentColor"/></g><g mask="url(#sliders-m2)"><path d="M13.25 7A2.75 2.75 0 1 1 18.75 7A2.75 2.75 0 1 1 13.25 7Z" fill="none" stroke="currentColor"/></g><path d="M5.25 17A2.75 2.75 0 1 1 10.75 17A2.75 2.75 0 1 1 5.25 17Z" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24"><path d="M3 12A9 9 0 1 1 21 12A9 9 0 1 1 3 12Z" fill="none" stroke="currentColor"/><path d="M7.652 12.385L10.705 15.438L16.348 9.24" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-circle-x" viewBox="0 0 24 24"><path d="M3 12A9 9 0 1 1 21 12A9 9 0 1 1 3 12Z" fill="none" stroke="currentColor"/><path d="M8.4 8.4L15.6 15.6M15.6 8.4L8.4 15.6" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M10.444 6.038C11.086 3.82 11.324 3 12 3C12.676 3 12.914 3.82 13.556 6.038L14.408 8.978C14.465 9.175 14.505 9.313 14.596 9.404C14.687 9.495 14.825 9.535 15.022 9.592L17.962 10.444C20.18 11.086 21 11.324 21 12C21 12.676 20.18 12.914 17.962 13.556L15.022 14.408C14.825 14.465 14.687 14.505 14.596 14.596C14.505 14.687 14.465 14.825 14.408 15.022L13.556 17.962C12.914 20.18 12.676 21 12 21C11.324 21 11.086 20.18 10.444 17.962L9.592 15.022C9.535 14.825 9.495 14.687 9.404 14.596C9.313 14.505 9.175 14.465 8.978 14.408L6.038 13.556C3.82 12.914 3 12.676 3 12C3 11.324 3.82 11.086 6.038 10.444L8.978 9.592C9.175 9.535 9.313 9.495 9.404 9.404C9.495 9.313 9.535 9.175 9.592 8.978Z" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-zap" viewBox="0 0 24 24"><path d="M13.25 6.905C13.452 4.405 13.528 3.469 12.832 3.2C12.135 2.931 11.562 3.675 10.031 5.66L5.836 11.101C4.913 12.298 4.462 12.882 4.736 13.441C5.011 14 5.75 14 7.261 14L11 14L10.75 17.095C10.548 19.595 10.472 20.531 11.168 20.8C11.865 21.069 12.438 20.325 13.969 18.34L18.164 12.899C19.087 11.702 19.538 11.118 19.264 10.559C18.989 10 18.25 10 16.739 10L13 10Z" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 9V7.5A3.5 3.5 0 0 1 7.5 4H9M15 4H16.5A3.5 3.5 0 0 1 20 7.5V9M20 15V16.5A3.5 3.5 0 0 1 16.5 20H15M9 20H7.5A3.5 3.5 0 0 1 4 16.5V15" fill="none" stroke="currentColor"/><path d="M9 8.9C9 8.528 9 8.293 9.146 8.146C9.293 8 9.528 8 9.9 8L14.1 8C14.472 8 14.707 8 14.854 8.146C15 8.293 15 8.528 15 8.9L15 15.1C15 15.472 15 15.707 14.854 15.854C14.707 16 14.472 16 14.1 16L9.9 16C9.528 16 9.293 16 9.146 15.854C9 15.707 9 15.472 9 15.1Z" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 10.4C3 8.171 3 6.757 3.879 5.879C4.757 5 6.171 5 8.4 5L15.6 5C17.829 5 19.243 5 20.121 5.879C21 6.757 21 8.171 21 10.4L21 13.6C21 15.829 21 17.243 20.121 18.121C19.243 19 17.829 19 15.6 19L8.4 19C6.171 19 4.757 19 3.879 18.121C3 17.243 3 15.829 3 13.6Z" fill="none" stroke="currentColor"/><path d="M3 12L7 12L9 15L15 15L17 12L21 12" fill="none" stroke="currentColor"/></symbol>
+<symbol id="i-cpu" viewBox="0 0 24 24"><path d="M9 4L9 6M9 20L9 18M4 9L6 9M20 9L18 9M15 4L15 6M15 20L15 18M4 15L6 15M20 15L18 15" fill="none" stroke="currentColor"/><path d="M6 10.5C6 8.643 6 7.464 6.732 6.732C7.464 6 8.643 6 10.5 6L13.5 6C15.357 6 16.536 6 17.268 6.732C18 7.464 18 8.643 18 10.5L18 13.5C18 15.357 18 16.536 17.268 17.268C16.536 18 15.357 18 13.5 18L10.5 18C8.643 18 7.464 18 6.732 17.268C6 16.536 6 15.357 6 13.5Z" fill="none" stroke="currentColor"/><path d="M10 10.9C10 10.528 10 10.293 10.146 10.146C10.293 10 10.528 10 10.9 10L13.1 10C13.472 10 13.707 10 13.854 10.146C14 10.293 14 10.528 14 10.9L14 13.1C14 13.472 14 13.707 13.854 13.854C13.707 14 13.472 14 13.1 14L10.9 14C10.528 14 10.293 14 10.146 13.854C10 13.707 10 13.472 10 13.1Z" fill="none" stroke="currentColor"/></symbol>
+</svg>
 
-<main class="layout">
-  <section class="work">
-    <div class="card">
-      <div id="drop" class="drop" tabindex="0" role="button" aria-label="Trascina qui file o cartelle, oppure premi Invio per sceglierli">
-        <strong class="drop-title">Trascina qui documenti o cartelle</strong>
-        <div class="row">
-          <label class="btn">Scegli file<input id="pick-files" type="file" multiple hidden></label>
-          <label class="btn">Scegli cartella<input id="pick-folder" type="file" webkitdirectory multiple hidden></label>
+<div class="app">
+  <!-- Left: library. Search and recent conversions, machine status at the foot. -->
+  <aside class="side" aria-label="Libreria">
+    <div class="side-head">
+      <img class="logo" src="/static/logo.svg" alt="" width="26" height="26">
+      <span class="wordmark">Stele</span>
+      <span class="tag" title="Nessun file lascia il tuo Mac">offline</span>
+    </div>
+    <button id="new-job" class="nav-new" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Nuova conversione</button>
+    <label class="search">
+      <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="search" type="search" placeholder="Cerca nei documenti" aria-label="Cerca nei documenti convertiti" autocomplete="off">
+      <kbd class="search-kbd" aria-hidden="true">⌘K</kbd>
+    </label>
+    <div class="side-scroll">
+      <section id="results-sec" class="hidden" aria-label="Risultati della ricerca">
+        <h2 class="label">Risultati</h2>
+        <ul id="search-results" class="results"></ul>
+      </section>
+      <section id="history-sec" aria-label="Conversioni recenti">
+        <h2 class="label">Recenti</h2>
+        <ul id="history" class="history"></ul>
+        <p class="retention">Eliminate dopo 7 giorni, tranne quelle fissate.</p>
+      </section>
+    </div>
+    <div class="side-foot top-actions">
+      <button id="toggle-res" class="status" aria-expanded="false" aria-controls="resources" title="Memoria, GPU, CPU e coda">
+        <svg class="i" aria-hidden="true"><use href="#i-cpu"/></svg>
+        <span class="status-text"><span class="status-label">Memoria</span><b id="mem-text">–</b></span>
+        <span class="mini-gauge" aria-hidden="true"><span id="mem-mini"></span></span>
+      </button>
+      <aside id="resources" class="popover hidden" aria-label="Risorse">
+        <div class="metric">
+          <div class="metric-head"><span>Memoria in uso</span><b id="mem-big">–</b></div>
+          <div class="gauge"><div id="mem-bar"></div><i id="mem-emergency" title="Oltre questa soglia nessuna nuova conversione parte"></i></div>
+          <dl id="mem-detail" class="kv"></dl>
         </div>
-        <small>PDF (digitali, scansionati, misti) · DOCX · PPTX · XLSX · DOC · RTF · ODT · HTML · CSV · TXT · MD · EPUB · EML · PNG · JPG · TIFF · BMP</small>
+        <div class="metric two">
+          <div><div class="metric-head"><span>GPU</span><b id="gpu-text">–</b></div><div class="gauge"><div id="gpu-bar"></div></div></div>
+          <div><div class="metric-head"><span>CPU</span><b id="cpu-text">–</b></div><div class="gauge"><div id="cpu-bar"></div></div></div>
+        </div>
+        <h3 class="label">Coda</h3>
+        <div id="queue" class="counts"></div>
+      </aside>
+    </div>
+  </aside>
+
+  <!-- Center: the work. The open conversion leads; the drop zone shrinks under it. -->
+  <main class="main">
+    <div id="engine-warning" class="banner hidden" role="status"></div>
+
+    <section id="job" class="job hidden" aria-labelledby="job-title">
+      <div class="job-head">
+        <div class="job-title">
+          <h1 id="job-title" aria-live="polite">Conversione</h1>
+          <div id="job-summary" class="summary"></div>
+        </div>
+        <div class="row nowrap">
+          <button id="job-cancel" class="ghost">Annulla</button>
+          <a id="job-zip" class="btn primary disabled" href="#" aria-disabled="true"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg><span>Scarica ZIP</span></a>
+        </div>
+      </div>
+      <div id="job-progress" class="bar" role="progressbar" aria-label="Avanzamento" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="job-bar"></div></div>
+      <div id="job-message" class="message hidden"></div>
+      <div class="table-wrap">
+        <table class="files">
+          <thead><tr><th>Documento</th><th>Stato</th><th class="num">Pagine</th><th class="num">Tempo</th><th><span class="sr">Azioni</span></th></tr></thead>
+          <tbody id="files"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="intake" aria-label="Documenti da convertire">
+      <div id="drop" class="drop">
+        <span class="drop-icon" aria-hidden="true"><svg class="i"><use href="#i-file-up"/></svg></span>
+        <div class="drop-copy">
+          <strong class="drop-title">Trascina qui documenti o cartelle</strong>
+          <span class="drop-sub">PDF digitali e scansionati, Office, immagini, HTML, EPUB ed e-mail diventano Markdown, qui sul Mac.</span>
+        </div>
+        <div class="row center drop-actions">
+          <button type="button" class="btn" data-pick="#pick-files" title="Scegli file (⌘O)"><svg class="i" aria-hidden="true"><use href="#i-file-text"/></svg>Scegli file</button>
+          <button type="button" class="btn" data-pick="#pick-folder"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>Scegli cartella</button>
+          <input id="pick-files" type="file" multiple hidden>
+          <input id="pick-folder" type="file" webkitdirectory multiple hidden>
+        </div>
+        <small class="paste-hint">oppure incolla uno screenshot con <kbd>⌘</kbd><kbd>V</kbd></small>
+        <small class="formats">PDF · DOCX · PPTX · XLSX · DOC · RTF · ODT · HTML · CSV · TXT · MD · EPUB · EML · PNG · JPG · TIFF · BMP</small>
       </div>
 
       <div id="selection" class="selection hidden">
         <div class="sel-head">
-          <strong id="sel-count"></strong>
+          <h2 class="label" id="sel-count"></h2>
           <button id="sel-clear" class="link">Svuota</button>
         </div>
-        <ul id="sel-types" class="chips"></ul>
+        <ul id="sel-list" class="sel-list"></ul>
       </div>
+    </section>
+  </main>
 
+  <!-- Right: how to convert. Mode, options, and the one primary action. -->
+  <aside class="inspector" aria-label="Impostazioni della conversione">
+    <div class="insp-scroll">
       <fieldset class="modes">
-        <legend>Modalità</legend>
+        <legend class="label">Modalità</legend>
         <label class="mode"><input type="radio" name="mode" value="auto" checked>
-          <span><b>Automatica</b> Consigliata: sceglie il metodo migliore per ogni pagina</span></label>
+          <svg class="i" aria-hidden="true"><use href="#i-sparkle"/></svg>
+          <span class="mode-text"><span class="mode-name">Automatica <em>consigliata</em></span>
+          <span class="mode-desc">Sceglie il metodo migliore per ogni pagina</span></span></label>
         <label class="mode"><input type="radio" name="mode" value="fast">
-          <span><b>Veloce</b> Risultati rapidi, meno accurata su tabelle e scansioni difficili</span></label>
+          <svg class="i" aria-hidden="true"><use href="#i-zap"/></svg>
+          <span class="mode-text"><span class="mode-name">Veloce</span>
+          <span class="mode-desc">Più rapida, meno precisa su tabelle e scansioni difficili</span></span></label>
         <label class="mode"><input type="radio" name="mode" value="advanced">
-          <span><b>Avanzata</b> Massima accuratezza su scansioni, tabelle e formule, più lenta</span></label>
+          <svg class="i" aria-hidden="true"><use href="#i-scan"/></svg>
+          <span class="mode-text"><span class="mode-name">Avanzata</span>
+          <span class="mode-desc">La più accurata su scansioni, tabelle e formule, più lenta</span></span></label>
       </fieldset>
-      <details class="more">
-      <summary>Altre opzioni <span class="muted">capitoli, RAG, solo alcune pagine</span></summary>
+
       <fieldset class="options">
-        <legend class="sr">Altre opzioni</legend>
-        <label class="option"><input id="opt-split" type="checkbox">
-          <span><b>Dividi in capitoli</b> — una nota per capitolo e una nota indice con i collegamenti, per Obsidian e Synapse</span></label>
-        <label class="option"><input id="opt-rag" type="checkbox">
-          <span><b>Per RAG</b> — numeri di pagina nel Markdown e <code>chunks.jsonl</code>, il testo diviso per sezioni</span></label>
-        <label class="option pages"><span><b>Solo alcune pagine</b> — PDF e scansioni</span>
-          <input id="opt-pages" type="text" inputmode="numeric" placeholder="tutte (esempio: 1-5, 8)" autocomplete="off"></label>
+        <legend class="label">Opzioni</legend>
+        <label class="option"><span class="opt-text"><b>Dividi in capitoli</b><span>Una nota per capitolo e un indice con i collegamenti, per Obsidian e Synapse</span></span>
+          <input id="opt-split" type="checkbox" class="switch"></label>
+        <label class="option"><span class="opt-text"><b>Per RAG</b><span>Numeri di pagina nel Markdown e <code>chunks.jsonl</code> diviso per sezioni</span></span>
+          <input id="opt-rag" type="checkbox" class="switch"></label>
+        <label class="option pages" for="opt-pages"><span class="opt-text"><b>Solo alcune pagine</b><span>PDF e scansioni</span></span>
+          <input id="opt-pages" type="text" inputmode="numeric" placeholder="1-5, 8" autocomplete="off"></label>
       </fieldset>
-      </details>
+    </div>
+    <div class="insp-foot">
+      <div class="go-meta"><span id="insp-sel">Nessun file selezionato</span><span class="go-hint" aria-hidden="true"><kbd>⌘</kbd><kbd>↩</kbd></span></div>
       <button id="start" class="primary big" disabled>Converti</button>
-      <div id="upload-status" class="muted" aria-live="polite"></div>
+      <div id="upload-status" class="upload-status" aria-live="polite"></div>
     </div>
-
-    <div id="job" class="card hidden" aria-live="polite">
-      <div class="job-head">
-        <div>
-          <h2 id="job-title">Conversione</h2>
-          <div id="job-summary" class="summary"></div>
-        </div>
-        <div class="row">
-          <button id="job-cancel" class="ghost">Annulla</button>
-          <a id="job-zip" class="btn primary big disabled" href="#" aria-disabled="true">Scarica ZIP</a>
-        </div>
-      </div>
-      <div class="bar" role="progressbar" aria-label="Avanzamento"><div id="job-bar"></div></div>
-      <div id="job-message" class="message hidden"></div>
-      <div class="table-wrap">
-        <table class="files">
-          <thead><tr><th>Documento</th><th>Stato</th><th>Pagine</th><th>Tempo</th><th><span class="sr">Azioni</span></th></tr></thead>
-          <tbody id="files"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Cerca nei documenti</h2>
-      <input id="search" type="search" placeholder="Parole da cercare in tutti i documenti convertiti" aria-label="Cerca nei documenti" autocomplete="off">
-      <ul id="search-results" class="results"></ul>
-    </div>
-
-    <div class="card">
-      <h2>Conversioni recenti</h2>
-      <ul id="history" class="history"></ul>
-      <small class="muted">Eliminate automaticamente dopo 7 giorni, tranne quelle conservate.</small>
-    </div>
-  </section>
-
-  <aside id="resources" class="card resources">
-    <h2>Risorse</h2>
-    <div class="metric">
-      <div class="metric-head"><span>Memoria in uso</span><b id="mem-text">–</b></div>
-      <div class="gauge"><div id="mem-bar"></div><i id="mem-emergency" title="Oltre questa soglia nessuna nuova conversione parte"></i></div>
-      <dl id="mem-detail" class="kv"></dl>
-    </div>
-    <div class="metric">
-      <div class="metric-head"><span>GPU</span><b id="gpu-text">–</b></div>
-      <div class="gauge"><div id="gpu-bar"></div></div>
-    </div>
-    <div class="metric">
-      <div class="metric-head"><span>CPU</span><b id="cpu-text">–</b></div>
-      <div class="gauge"><div id="cpu-bar"></div></div>
-    </div>
-    <h3>Coda</h3>
-    <div id="queue" class="counts"></div>
-    <div id="engine-warning" class="err small hidden"></div>
   </aside>
-</main>
+</div>
 
-<dialog id="preview">
+<dialog id="preview" aria-labelledby="preview-title">
   <div class="dlg-head">
     <strong id="preview-title"></strong>
-    <div class="row">
-      <div id="preview-tools" class="row">
-        <button id="preview-copy" class="ghost" title="Copia il Markdown negli appunti">Copia</button>
-        <button id="preview-edit-btn" class="ghost" title="Correggi il testo a mano">Modifica</button>
-        <button id="preview-compare-btn" class="ghost hidden" title="Cosa è cambiato rispetto alla versione precedente">Confronta</button>
-        <button id="preview-page-toggle" class="ghost hidden" aria-controls="preview-page" aria-pressed="false">Pagina originale</button>
-        <button id="preview-raw" class="ghost" aria-pressed="false">Markdown</button>
+    <div class="row nowrap">
+      <div id="preview-tools" class="toolbar" role="toolbar" aria-label="Anteprima">
+        <button id="preview-copy" class="tool" title="Copia il Markdown negli appunti (C)"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>Copia</span></button>
+        <button id="preview-edit-btn" class="tool" title="Correggi il testo a mano (E)"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg><span>Modifica</span></button>
+        <button id="preview-compare-btn" class="tool hidden" title="Cosa è cambiato rispetto alla versione precedente"><svg class="i" aria-hidden="true"><use href="#i-git-compare"/></svg><span>Confronta</span></button>
+        <button id="preview-page-toggle" class="tool hidden" aria-controls="preview-page" aria-pressed="false" title="Mostra la pagina originale accanto al testo (P)"><svg class="i" aria-hidden="true"><use href="#i-columns-2"/></svg><span>Pagina originale</span></button>
+        <button id="preview-raw" class="tool" aria-pressed="false" title="Mostra il Markdown (M)"><svg class="i" aria-hidden="true"><use href="#i-code"/></svg><span>Markdown</span></button>
       </div>
-      <div id="edit-actions" class="row hidden">
+      <div id="edit-actions" class="row nowrap hidden">
         <button id="edit-cancel" class="ghost">Annulla</button>
         <button id="edit-save" class="primary">Salva</button>
       </div>
-      <button id="preview-close" class="ghost" aria-label="Chiudi anteprima">✕</button>
+      <button id="preview-close" class="icon-btn" aria-label="Chiudi anteprima"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
   </div>
   <div id="preview-feedback" class="feedback hidden" aria-live="polite">
     <span id="feedback-text"></span>
     <span id="feedback-buttons" class="row">
-      <button data-rate="good" class="ghost" title="Il risultato va bene così">Buono</button>
-      <button data-rate="soso" class="ghost" title="Rilegge le pagine dubbie con un motore più accurato">Così così</button>
-      <button data-rate="improve" class="ghost" title="Riconverte tutto con il metodo più accurato">Da rifare</button>
+      <button data-rate="good" class="chip" title="Il risultato va bene così"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Buono</button>
+      <button data-rate="soso" class="chip" title="Rilegge le pagine dubbie con un motore più accurato">Così così</button>
+      <button data-rate="improve" class="chip" title="Riconverte tutto con il metodo più accurato"><svg class="i" aria-hidden="true"><use href="#i-rotate-cw"/></svg>Da rifare</button>
     </span>
-    <span id="feedback-hint" class="muted small">Così così rilegge le pagine dubbie · Da rifare riconverte tutto con il metodo più accurato · la versione attuale resta confrontabile</span>
+    <span id="feedback-hint" class="small">Così così rilegge le pagine dubbie · Da rifare riconverte tutto · la versione attuale resta confrontabile</span>
   </div>
   <div id="preview-review" class="review hidden"></div>
   <div id="preview-body" class="dlg-body">
     <figure id="preview-page" class="page hidden">
       <div class="page-nav">
-        <button id="page-prev" class="ghost" aria-label="Pagina precedente">‹</button>
+        <button id="page-prev" class="icon-btn" aria-label="Pagina precedente" title="Pagina precedente (←)"><svg class="i" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
         <span id="page-num"></span>
-        <button id="page-next" class="ghost" aria-label="Pagina successiva">›</button>
+        <button id="page-next" class="icon-btn" aria-label="Pagina successiva" title="Pagina successiva (→)"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
       </div>
       <img id="page-img" alt="Pagina originale">
     </figure>
@@ -172,7 +233,7 @@
   </div>
 </dialog>
 
-<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"><span id="toast-text"></span><button id="toast-close" class="icon-btn hidden" aria-label="Chiudi messaggio"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
 
 <script src="/static/markdown.js"></script>
 <script src="/static/app.js"></script>

@@ -6,6 +6,7 @@ const STATE = { queued: "In attesa", uploading: "Caricamento", running: "In elab
 const MODE = { auto: "Automatica", fast: "Veloce", advanced: "Avanzata" };
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const NA = "Non disponibile";
+const icon = name => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
 let selected = [];          // [{file, path}]
 let currentJob = null;
@@ -29,14 +30,39 @@ function renderSelection() {
   $("#start").textContent = uploading ? "Caricamento…" : selected.length ? `Converti ${plural(selected.length, "file", "file")}` : "Converti";
   const total = selected.reduce((a, s) => a + s.file.size, 0);
   $("#sel-count").textContent = `${selected.length} file selezionati · ${fmtBytes(total)}`;
-  const types = {};
-  for (const s of selected) { const e = (s.path.split(".").pop() || "?").toLowerCase(); types[e] = (types[e] || 0) + 1; }
-  $("#sel-types").innerHTML = Object.entries(types).sort((a, b) => b[1] - a[1]).map(([e, n]) => `<li>${esc(e.toUpperCase())} · ${n}</li>`).join("");
+  $("#insp-sel").textContent = selected.length ? `${plural(selected.length, "file", "file")} · ${fmtBytes(total)}` : "Nessun file selezionato";
+  $("#sel-list").innerHTML = selected.map((s, i) => `<li>${icon(s.path.includes("/") ? "folder" : "file-text")}<span class="name">${esc(s.path)}</span>
+    <span class="muted">${fmtBytes(s.file.size)}</span>
+    <button class="icon-btn" data-remove="${i}" aria-label="Togli ${esc(s.path)}" title="Togli dalla selezione" ${uploading ? "disabled" : ""}>${icon("x")}</button></li>`).join("");
 }
+$("#sel-list").addEventListener("click", e => {
+  const b = e.target.closest("[data-remove]");
+  if (b && !uploading) { selected.splice(+b.dataset.remove, 1); renderSelection(); }
+});
 
 $("#pick-files").onchange = e => { addFiles([...e.target.files].map(f => ({ file: f, path: f.name }))); e.target.value = ""; };
 $("#pick-folder").onchange = e => { addFiles([...e.target.files].map(f => ({ file: f, path: f.webkitRelativePath || f.name }))); e.target.value = ""; };
 $("#sel-clear").onclick = () => { selected = []; renderSelection(); };
+document.querySelectorAll("[data-pick]").forEach(b => { b.onclick = () => $(b.dataset.pick).click(); });
+
+// ⌘V: an image on the clipboard (e.g. a ⌘⇧⌃4 screenshot) becomes a file to convert.
+document.addEventListener("paste", e => {
+  if (e.target.closest("input, textarea") || $("#preview").open) return;
+  const stamp = new Date().toISOString().slice(0, 16).replace("T", "-").replace(":", "");
+  const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith("image/"));
+  if (!files.length) return;
+  e.preventDefault();
+  addFiles(files.map((f, i) => ({ file: f, path: `appunti-${stamp}${files.length > 1 ? `-${i + 1}` : ""}.${f.type.split("/")[1] || "png"}` })));
+  toast(files.length === 1 ? "Immagine incollata: premi Converti" : `${files.length} immagini incollate: premi Converti`);
+});
+// ⌘O choose files, ⌘↩ convert, ⌘K search: as in any Mac app (not while the preview is open).
+document.addEventListener("keydown", e => {
+  if (!(e.metaKey || e.ctrlKey) || $("#preview").open) return;
+  const key = e.key.toLowerCase();
+  if (key === "o") { e.preventDefault(); $("#pick-files").click(); }
+  if (key === "enter" && !$("#start").disabled) { e.preventDefault(); $("#start").click(); }
+  if (key === "k") { e.preventDefault(); $("#search").focus(); $("#search").select(); }
+});
 
 // Drag & drop of files and whole folders (recursive through the entries API).
 async function walk(entry, prefix) {
@@ -56,8 +82,7 @@ drop.addEventListener("drop", async e => {
   if (entries.length) addFiles((await Promise.all(entries.map(en => walk(en, "")))).flat());
   else addFiles([...e.dataTransfer.files].map(f => ({ file: f, path: f.name })));
 });
-drop.addEventListener("click", e => { if (!e.target.closest("label")) $("#pick-files").click(); });
-drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#pick-files").click(); } });
+drop.addEventListener("click", e => { if (!e.target.closest("button")) $("#pick-files").click(); });  // keyboard: the two buttons
 
 // ---------------------------------------------------------------- upload
 function postForm(url, form, onProgress) {
@@ -66,7 +91,7 @@ function postForm(url, form, onProgress) {
     xhr.open("POST", url);
     xhr.upload.onprogress = e => e.lengthComputable && onProgress(e.loaded);
     xhr.onload = () => xhr.status < 300 ? resolve(JSON.parse(xhr.responseText)) : reject(new Error(errorText(xhr.responseText) || xhr.statusText));
-    xhr.onerror = () => reject(new Error("Connessione con l'applicazione persa"));
+    xhr.onerror = () => reject(new Error("connessione con Stele persa. Controlla che l'app sia aperta e riprova"));
     xhr.send(form);
   });
 }
@@ -76,11 +101,14 @@ let toastTimer = null;
 function toast(text, kind = "") {
   const t = $("#toast");
   ($("#preview").open ? $("#preview") : document.body).appendChild(t);  // above the open preview
-  t.textContent = text;
+  $("#toast-text").textContent = text;
   t.className = `toast show ${kind}`;
+  $("#toast-close").classList.toggle("hidden", kind !== "error");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = "toast"; }, kind === "error" ? 6000 : 2500);
+  if (kind !== "error") toastTimer = setTimeout(hideToast, 2500);  // an error stays until it is read and closed
 }
+const hideToast = () => { $("#toast").className = "toast"; };
+$("#toast-close").onclick = hideToast;
 
 $("#start").onclick = async () => {
   const mode = document.querySelector("input[name=mode]:checked").value;
@@ -130,6 +158,7 @@ $("#start").onclick = async () => {
 // ---------------------------------------------------------------- job view
 function openJob(id) {
   currentJob = id;
+  markCurrent();
   $("#job").classList.remove("hidden");
   $("#job").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   poll();
@@ -149,7 +178,8 @@ async function poll() {
     const active = (job.counts.queued || 0) + (job.counts.running || 0) + (job.counts.uploading || 0);
     if (wasActive[job.id] && !active) { notifyDone(job); loadHistory(); }
     wasActive[job.id] = active > 0;
-    pollTimer = setTimeout(poll, active ? 1000 : 5000);
+    // Hidden tab: slower, but still polling so the end-of-conversion notification can fire.
+    pollTimer = setTimeout(poll, document.hidden ? (active ? 3000 : 30000) : (active ? 1000 : 5000));
   } catch { pollTimer = setTimeout(poll, 3000); }
 }
 
@@ -182,13 +212,15 @@ function renderJob(job) {
     active ? `${active} in corso o in attesa` : "",
   ].filter(Boolean).join(" · ");
   const partial = job.files.reduce((a, f) => a + (f.state === "running" && f.pages_total ? f.pages_done / f.pages_total : 0), 0);
-  $("#job-bar").style.width = n ? `${100 * (done + failed + partial) / n}%` : "0";
+  const pct = n ? Math.round(100 * (done + failed + partial) / n) : 0;
+  $("#job-bar").style.width = `${pct}%`;
+  $("#job-progress").setAttribute("aria-valuenow", String(pct));
   const zip = $("#job-zip");
   const ready = !active && done > 0;
   zip.classList.toggle("disabled", !ready);
   zip.setAttribute("aria-disabled", String(!ready));
   zip.href = ready ? `/api/jobs/${job.id}/zip` : "#";
-  zip.textContent = ready ? (done === 1 ? "Scarica ZIP" : `Scarica ZIP (${done} documenti)`) : "Scarica ZIP";
+  zip.querySelector("span").textContent = ready && done > 1 ? `Scarica ZIP (${done} documenti)` : "Scarica ZIP";
   zip.title = ready ? "" : active ? "Disponibile al termine della conversione" : "Nessun documento convertito";
   const msg = $("#job-message");
   if (n && !active && !done) {
@@ -202,10 +234,10 @@ function renderJob(job) {
     const s = f.summary || {};
     const pages = f.state === "done" ? (s.pages ?? "") : f.pages_total ? `${f.pages_done}/${f.pages_total}` : "";
     const mode = f.mode || job.mode;
-    const actions = f.state === "done" ? `<button class="btn-sm" data-prev="${f.id}" data-name="${esc(f.rel_path)}">Anteprima</button>
-      <a class="link" href="/api/files/${f.id}/zip">Scarica</a>` + (mode !== "advanced" && s.pageable ? `
-      <button class="link" data-retry="${f.id}" data-mode="advanced">Riconverti in Avanzata</button>` : "")
-      : f.state === "error" || f.state === "cancelled" ? `<button class="link" data-retry="${f.id}">Riprova</button>` : "";
+    const actions = f.state === "done" ? `<button class="btn-sm" data-prev="${f.id}" data-name="${esc(f.rel_path)}">${icon("eye")}Anteprima</button>
+      <a class="icon-btn btn" href="/api/files/${f.id}/zip" aria-label="Scarica ${esc(f.rel_path)}" title="Scarica questo documento">${icon("download")}</a>` + (mode !== "advanced" && s.pageable ? `
+      <button class="icon-btn" data-retry="${f.id}" data-mode="advanced" aria-label="Riconverti in Avanzata" title="Riconverti in Avanzata">${icon("rotate-cw")}</button>` : "")
+      : f.state === "error" || f.state === "cancelled" ? `<button class="btn-sm" data-retry="${f.id}">${icon("rotate-cw")}Riprova</button>` : "";
     const notes = f.state !== "done" ? [] : [
       s.reused && "Già convertito: risultato riusato",
       s.chapters && plural(s.chapters, "capitolo", "capitoli"),
@@ -218,8 +250,8 @@ function renderJob(job) {
       + (f.error && f.state !== "running" ? `<div class="err small">${esc(f.error)}</div>` : "")
       + (notes.length ? `<div class="muted small">${notes.map(esc).join(" · ")}</div>` : "") + (f.state === "done" ? review : "");
     const label = mode !== job.mode ? ` <span class="muted small">· ${MODE[mode]}</span>` : "";
-    return `<tr><td class="name">${esc(f.rel_path)}${label}${detail}</td><td data-label="Stato">${badge(f.state)}</td>
-      <td data-label="Pagine">${pages}</td><td data-label="Tempo">${f.elapsed != null ? f.elapsed + " s" : ""}</td><td class="actions">${actions}</td></tr>`;
+    return `<tr><td class="name">${icon("file-text")}${esc(f.rel_path)}${label}${detail}</td><td data-label="Stato">${badge(f.state)}</td>
+      <td class="num" data-label="Pagine">${pages}</td><td class="num" data-label="Tempo">${f.elapsed != null ? f.elapsed + " s" : ""}</td><td class="actions">${actions}</td></tr>`;
   }).join("");
 }
 
@@ -274,12 +306,14 @@ function setView(v) {
 
 function renderFrame(md, fid) {
   $("#preview-frame").srcdoc = `<!doctype html><html><head><meta charset="utf-8">
-    <style>body{font:15px/1.6 -apple-system,system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 20px;color:#1d2330}
-    table{border-collapse:collapse;margin:12px 0;font-size:14px}td,th{border:1px solid #d5dbe3;padding:4px 8px;text-align:left}th{background:#f2f5f8}
-    img{max-width:100%}pre{background:#f4f6f8;padding:10px;overflow:auto}dl.props{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;font-size:13px;color:#4a5566;border-bottom:1px solid #d5dbe3;padding-bottom:10px}
-    dl.props dt{font-weight:600}dl.props dd{margin:0}
-    blockquote{border-left:3px solid #c8d1dc;margin:8px 0;padding-left:12px;color:#4a5566}.wikilink{color:#0f6e64;border-bottom:1px dotted}
-    @media (prefers-color-scheme: dark){body{background:#151a21;color:#e3e8ef}th{background:#232a33}td,th{border-color:#384250}pre{background:#202731}dl.props{color:#aab4c0}}</style>
+    <style>:root{color-scheme:dark}body{font:15px/1.65 -apple-system,system-ui,sans-serif;max-width:820px;margin:28px auto;padding:0 28px;color:#ededf2;background:#16161c}
+    h1,h2,h3{letter-spacing:-.01em;line-height:1.25}a{color:#a89eff}
+    table{border-collapse:collapse;margin:14px 0;font-size:14px}td,th{border:1px solid #2e2e39;padding:5px 9px;text-align:left}th{background:#1d1d25}
+    img{max-width:100%;border-radius:6px}code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:#1d1d25;padding:1px 5px;border-radius:4px}
+    pre{background:#0f0f13;border:1px solid #23232c;border-radius:8px;padding:12px;overflow:auto}pre code{background:none;padding:0}
+    dl.props{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;font:12.5px ui-monospace,"SF Mono",Menlo,monospace;color:#b4b4c1;border-bottom:1px solid #2e2e39;padding-bottom:12px}
+    dl.props dt{color:#8c8c9c}dl.props dd{margin:0}hr{border:0;border-top:1px solid #2e2e39}
+    blockquote{border-left:2px solid #7c6cff;margin:10px 0;padding-left:14px;color:#b4b4c1}.wikilink{color:#a89eff;border-bottom:1px dotted}</style>
     </head><body>${window.renderMarkdown(md, `${location.origin}/api/files/${fid}/`)}</body></html>`;
 }
 
@@ -332,6 +366,15 @@ function closePreview() {
 }
 $("#preview-close").onclick = closePreview;
 $("#preview").addEventListener("cancel", e => { e.preventDefault(); closePreview(); });  // Esc
+// Shortcuts while the preview is open (not while typing): ← → pages, P page, M Markdown, E edit, C copy.
+$("#preview").addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea")) return;
+  const click = id => { const b = $(id); if (!b.disabled && !b.closest(".hidden")) { e.preventDefault(); b.click(); } };
+  const pageOn = !$("#preview-page").classList.contains("hidden");
+  ({ ArrowLeft: () => pageOn && click("#page-prev"), ArrowRight: () => pageOn && click("#page-next"),
+     p: () => click("#preview-page-toggle"), m: () => click("#preview-raw"), e: () => click("#preview-edit-btn"),
+     c: () => click("#preview-copy") }[e.key.length === 1 ? e.key.toLowerCase() : e.key] || (() => {}))();
+});
 $("#preview-raw").onclick = () => setView($("#preview-src").classList.contains("hidden") ? "raw" : "render");
 
 // Copy: the whole document (chapters included) as Markdown, to paste in a note, a chat or a mail.
@@ -407,18 +450,42 @@ $("#compare-restore").onclick = async () => {
 };
 
 // ---------------------------------------------------------------- history
+// Grouped by day, newest first: a dot for the state (also spelled out in the line below the name).
+function dayLabel(ts) {
+  const d = new Date(ts * 1000), today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.round((today - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  return days === 0 ? "Oggi" : days === 1 ? "Ieri" : d.toLocaleDateString("it-IT", { day: "numeric", month: "long" });
+}
+function markCurrent() {
+  document.querySelectorAll("#history .hist").forEach(li => li.setAttribute("aria-current", String(li.dataset.id === String(currentJob))));
+}
 async function loadHistory() {
   try {
     const jobs = await (await fetch("/api/jobs")).json();
+    let day = null;
     $("#history").innerHTML = jobs.length ? jobs.map(j => {
-      const c = j.counts, total = Object.values(c).reduce((a, b) => a + b, 0);
-      return `<li><button class="link" data-job="${j.id}">${new Date(j.created * 1000).toLocaleString("it-IT")} · ${MODE[j.mode]} · ${plural(total, "documento", "documenti")}</button>
-        <span class="small">${["running", "queued", "done", "error"].filter(s => c[s]).map(s => `${badge(s)} ${c[s]}`).join(" ")}</span>
-        <button class="link" data-keep="${j.id}" data-on="${j.keep ? 0 : 1}" title="${j.keep ? "Torna a eliminarla dopo 7 giorni" : "Non eliminarla dopo 7 giorni"}">${j.keep ? "Conservata ✓" : "Conserva"}</button>
-        <button class="link danger" data-del="${j.id}" title="Elimina file caricati e risultati">Elimina</button></li>`;
-    }).join("") : `<li class="muted">Nessuna conversione per ora: i lavori che avvii compaiono qui.</li>`;
+      const c = j.counts, total = Object.values(c).reduce((a, b) => a + b, 0), names = j.names || [];
+      const title = names.join(", ") + (total > names.length ? ` e altri ${total - names.length}` : "") || plural(total, "documento", "documenti");
+      const state = c.running || c.uploading ? "running" : c.queued ? "queued" : c.error && !c.done ? "error" : c.done ? "done" : "";
+      const status = state === "running" ? "in corso" : state === "queued" ? "in attesa"
+        : [c.done && `${c.done}/${total}`, c.error && plural(c.error, "errore", "errori")].filter(Boolean).join(" · ");
+      const time = new Date(j.created * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+      const keepLabel = j.keep ? "Fissata: torna a eliminarla dopo 7 giorni" : "Fissa: non eliminarla dopo 7 giorni";
+      const head = dayLabel(j.created) !== day ? `<li class="group">${day = dayLabel(j.created)}</li>` : "";
+      return head + `<li class="hist" data-id="${j.id}" aria-current="${String(j.id) === String(currentJob)}">
+        <button class="hist-open" data-job="${j.id}" title="${esc(title)}"><span class="dot ${state}" aria-hidden="true"></span>
+          <span class="hist-name">${esc(title)}</span><span class="hist-meta">${time} · ${MODE[j.mode]}${status ? ` · ${status}` : ""}</span></button>
+        <span class="acts"><button class="icon-btn" data-keep="${j.id}" data-on="${j.keep ? 0 : 1}" aria-pressed="${!!j.keep}" aria-label="${keepLabel}" title="${keepLabel}">${icon("pin")}</button>
+        <button class="icon-btn" data-del="${j.id}" aria-label="Elimina questa conversione" title="Elimina file caricati e risultati">${icon("trash")}</button></span></li>`;
+    }).join("") : `<li class="empty">${icon("inbox")}<span>Nessuna conversione per ora.<br>Quelle che avvii compaiono qui.</span></li>`;
   } catch { /* server restarting */ }
 }
+function closeJob() {
+  currentJob = null; clearTimeout(pollTimer);
+  $("#job").classList.add("hidden");
+  markCurrent();
+}
+$("#new-job").onclick = () => { closeJob(); $("[data-pick='#pick-files']").focus(); };
 $("#history").addEventListener("click", async e => {
   const open = e.target.closest("[data-job]"), del = e.target.closest("[data-del]"), keep = e.target.closest("[data-keep]");
   if (open) openJob(open.dataset.job);
@@ -428,7 +495,7 @@ $("#history").addEventListener("click", async e => {
   }
   if (del && confirm("Eliminare definitivamente i file caricati e i risultati di questa conversione?")) {
     await fetch(`/api/jobs/${del.dataset.del}`, { method: "DELETE" });
-    if (currentJob === del.dataset.del) { currentJob = null; $("#job").classList.add("hidden"); }
+    if (currentJob === del.dataset.del) closeJob();
     loadHistory();
   }
 });
@@ -437,14 +504,16 @@ $("#history").addEventListener("click", async e => {
 let searchTimer = null;
 async function runSearch() {
   const q = $("#search").value.trim();
+  $("#results-sec").classList.toggle("hidden", !q);
+  $("#history-sec").classList.toggle("hidden", !!q);
   if (!q) { $("#search-results").innerHTML = ""; return; }
   try {
     const hits = await (await fetch(`/api/search?q=${encodeURIComponent(q)}`)).json();
     if (q !== $("#search").value.trim()) return;  // a newer search is on its way
-    $("#search-results").innerHTML = hits.length ? hits.map(h => `<li><button class="link" data-hit="${h.id}" data-job="${h.job_id}" data-name="${esc(h.rel_path)}">${esc(h.rel_path)}</button>
-      <span class="muted small">${new Date(h.created * 1000).toLocaleDateString("it-IT")}</span>
-      <div>${esc(h.snippet).replace(/\u0002/g, "<mark>").replace(/\u0003/g, "</mark>")}</div></li>`).join("")
-      : `<li class="muted">Nessun documento contiene queste parole.</li>`;
+    $("#search-results").innerHTML = hits.length ? hits.map(h => `<li><button class="hit-open" data-hit="${h.id}" data-job="${h.job_id}" data-name="${esc(h.rel_path)}">
+      <b>${esc(h.rel_path)}<span>${new Date(h.created * 1000).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}</span></b>
+      <span class="snip">${esc(h.snippet).replace(/\u0002/g, "<mark>").replace(/\u0003/g, "</mark>")}</span></button></li>`).join("")
+      : `<li class="empty">${icon("search")}<span>Nessun documento contiene «${esc(q)}».</span></li>`;
   } catch { /* server restarting */ }
 }
 $("#search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 250); });
@@ -467,10 +536,14 @@ async function loadSystem() {
   try {
     const s = await (await fetch("/api/system")).json();
     const used = Math.max(s.footprint, s.committed);
-    $("#mem-text").textContent = `${(s.footprint / GB).toFixed(1)} / ${(s.budget / GB).toFixed(0)} GB`;
-    const bar = $("#mem-bar");
-    bar.style.width = `${Math.min(100, 100 * s.footprint / s.budget)}%`;
-    bar.className = used > s.emergency ? "hot" : used > 0.6 * s.budget ? "warm" : "";
+    const memText = `${(s.footprint / GB).toFixed(1)} / ${(s.budget / GB).toFixed(0)} GB`;
+    $("#mem-text").textContent = memText;
+    $("#mem-big").textContent = memText;
+    const level = used > s.emergency ? "hot" : used > 0.6 * s.budget ? "warm" : "";
+    for (const bar of [$("#mem-bar"), $("#mem-mini")]) {
+      bar.style.width = `${Math.min(100, 100 * s.footprint / s.budget)}%`;
+      bar.className = level;
+    }
     $("#mem-emergency").style.left = `${100 * s.emergency / s.budget}%`;
     const rows = [
       ["Processo principale", gb(s.footprint_main)],
@@ -494,11 +567,22 @@ async function loadSystem() {
   } catch { /* ignore transient errors */ }
 }
 
-$("#toggle-res").onclick = () => {
-  const hidden = $("#resources").classList.toggle("hidden");
-  $("#toggle-res").setAttribute("aria-expanded", String(!hidden));
-};
+// Resources: a popover under the memory indicator in the header; Esc or a click elsewhere closes it.
+function toggleResources(open = $("#resources").classList.contains("hidden")) {
+  $("#resources").classList.toggle("hidden", !open);
+  $("#toggle-res").setAttribute("aria-expanded", String(open));
+  if (open) loadSystem();
+}
+$("#toggle-res").onclick = () => toggleResources();
+document.addEventListener("click", e => { if (!e.target.closest(".top-actions")) toggleResources(false); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !$("#resources").classList.contains("hidden")) { toggleResources(false); $("#toggle-res").focus(); }
+});
 
+// /api/system runs ioreg for the GPU reading: every 2 s with the panel open, every 5 s for the header.
+const visible = () => !document.hidden;
 loadHistory(); loadSystem();
-setInterval(loadSystem, 2000);
-setInterval(loadHistory, 5000);
+let sysTick = 0;
+setInterval(() => { if (visible() && (!$("#resources").classList.contains("hidden") || ++sysTick % 3 === 0)) loadSystem(); }, 2000);
+setInterval(() => { if (visible()) loadHistory(); }, 5000);
+document.addEventListener("visibilitychange", () => { if (visible()) { loadHistory(); loadSystem(); poll(); } });

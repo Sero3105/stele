@@ -5,6 +5,49 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- OvisOCR3 (Oct 2026, Apache-2.0, 4-bit MLX built locally) is now the main VLM for scanned
+  pages: tables, formulas, doubtful text and every page in Advanced mode. On the 12 test files
+  its CER is 0–0.14% against 0–6.7% for PaddleOCR-VL, at the same ~2.2 s/page.
+- PaddleOCR-VL becomes the second opinion for pages OvisOCR3 still reads badly, and keeps chart
+  data and formulas in digital PDFs.
+- *Da rifare* on an Advanced result re-reads every page with the next engine.
+- History entries show the file names, not just the date.
+- Redesigned interface, dark graphite with an indigo accent, in three panes: the library (search
+  and recent conversions grouped by day, machine status at the foot), the work (drop zone, open
+  conversion) and the conversion settings with the *Converti* button. Line icons replace text
+  glyphs; the preview document follows the same theme.
+- ⌘↩ starts the conversion and ⌘K focuses the search.
+- The page polls the server less: resources only while the panel is open and the tab visible,
+  the open job every 30 s in a background tab.
+
+### Added
+
+- Paste a screenshot with ⌘V to convert it; ⌘O chooses files.
+- Remove single files from the selection.
+- Preview shortcuts: ← → change page, P original page, M Markdown, E edit, C copy.
+
+### Removed
+
+- GLM-OCR and the table and heading reconstruction it needed (`app/tables.py`): OvisOCR3 returns
+  structure itself. `make models` downloads 2.0 GB instead of 2.6 GB; `python -m app.models
+  prune --yes` deletes GLM-OCR from an existing install.
+
+### Fixed
+
+- *Scegli file* and *Scegli cartella* can be reached with the keyboard.
+- Screen readers announce the conversion state once, not every table refresh, and read the
+  progress bar value.
+- Error messages stay on screen until closed, and a lost connection says how to recover.
+- Text fields have a visible 3:1 border; hover styles apply only to devices with a pointer.
+
+### Performance
+
+- A VLM decoding loop is stopped as soon as it repeats, instead of running to 4096 tokens
+  (tens of seconds on a bad page); the page is still escalated.
+- The history list takes two database queries instead of two per conversion.
+
 ## [1.1.0] - 2026-11-01
 
 ### Added
