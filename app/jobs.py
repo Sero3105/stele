@@ -132,12 +132,20 @@ class JobStore:
         return dict(rows[0]) | {"files": files, "counts": counts}
 
     def jobs(self) -> list[dict]:
-        out = []
-        for r in self.q("SELECT * FROM jobs ORDER BY created DESC LIMIT 50"):
-            counts = {c["state"]: c["n"] for c in self.q(
-                "SELECT state, COUNT(*) n FROM files WHERE job_id=? GROUP BY state", (r["id"],))}
-            out.append(dict(r) | {"counts": counts})
-        return out
+        # Two queries for the whole list (polled every few seconds), not two per job.
+        out = {r["id"]: dict(r) | {"counts": {}, "names": []}
+               for r in self.q("SELECT * FROM jobs ORDER BY created DESC LIMIT 50")}
+        if not out:
+            return []
+        marks = ",".join("?" * len(out))
+        for c in self.q(f"SELECT job_id, state, COUNT(*) n FROM files WHERE job_id IN ({marks}) GROUP BY job_id, state",
+                        tuple(out)):
+            out[c["job_id"]]["counts"][c["state"]] = c["n"]
+        for f in self.q(f"SELECT job_id, rel_path FROM files WHERE job_id IN ({marks}) ORDER BY id", tuple(out)):
+            names = out[f["job_id"]]["names"]
+            if len(names) < 3:  # what the history shows: the first file names, not just a date
+                names.append(f["rel_path"].rsplit("/", 1)[-1])
+        return list(out.values())
 
     def file(self, fid: int) -> dict | None:
         rows = self.q("SELECT * FROM files WHERE id=?", (fid,))
